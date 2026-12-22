@@ -1,0 +1,48 @@
+# ADR-0002: Backend (FastAPI) and Auth
+
+## Context
+
+I need to decide what backend framework to use and how auth should work for Chronodoc.
+
+Most of what the backend does is talk to Postgres (`pgvector`), call the GitHub and LLM APIs, and enforce the role and limit rules from [requirements.md](../requirements.md) (`F.R.4` to `F.R.9`, `N.F.R.4` to `N.F.R.6`).
+
+## Decision
+
+- Backend: FastAPI (Python)
+- Auth: GitHub OAuth2 + Google OIDC, using opaque server-side sessions stored in Postgres (hashed) and sent in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie.
+
+## Why FastAPI
+
+- Most LLM SDKs, tokenizers, embedding tools, and code/Markdown parsers are Python-first. Using Python for the backend means I don't have to run a second service just for doc generation.
+- Most backend work here is waiting on network calls (GitHub, LLM API, Postgres). FastAPI is async, so slow API calls don't block simple page reads (`N.F.R.2`).
+- Pydantic validates inputs (repo URLs, invite codes, edits, webhook payloads) and gives OpenAPI docs automatically so the frontend stays in sync.
+- FastAPI's `Depends()` makes it hard to forget login and role checks (`Owner`, `Editor`, `Viewer`) on endpoints (`F.R.5`, `N.F.R.4`).
+- Works well with SQLAlchemy 2 (async), `psycopg`, `pgvector`, and Alembic.
+
+## Why GitHub OAuth2 and Google OIDC
+
+- Chronodoc needs to connect to GitHub repos and track changes on `main` (`F.R.3`, `F.R.6`). Letting users log in with GitHub avoids making them create a password and then link GitHub separately.
+- Google OIDC gives collaborators joining through an invite code (`F.R.7`) an easy way to sign in even if they don't want to use GitHub login.
+- Not having password login avoids building password hashing, reset emails, email verification, and brute-force lockouts. GitHub and Google already handle MFA and account recovery.
+- If someone signs up with Google and later wants to connect GitHub (or the other way around), we don't auto-merge accounts just because the email matches. They log in first and link the second provider from settings.
+
+## Why opaque server-side sessions (instead of JWTs)
+
+- On login, the server creates a random token ("opaque" because it has no readable info inside like a JWT), hashes it with SHA-256, and saves the hash in a `sessions` table in Postgres with `user_id` and `expires_at`.
+- The browser only gets the raw token inside an `HttpOnly`, `Secure`, `SameSite=Lax` cookie.
+- Logout/revocation works immediately by deleting the row in Postgres. Stateless JWTs stay valid until they expire unless you add a blacklist anyway.
+- Since Chronodoc renders imported, generated, and edited Markdown (`N.F.R.7`), an `HttpOnly` cookie keeps JavaScript from reading the token if there's ever an XSS bug (unlike `localStorage`).
+- No need to add Redis just for auth since sessions live in Postgres with everything else.
+
+## Security things to remember
+
+- Check the OAuth `state` parameter (and PKCE where supported) on callbacks so login flows can't be hijacked.
+- Lowercase emails when saving/looking them up (`.strip().lower()`), and don't auto-link Google and GitHub accounts just because the email matches. Requiring the user to log in first and connect the other provider in settings prevents someone hijacking an account with an unverified email on another provider.
+- Only store the hash of the session token in Postgres, not the raw token.
+- Hash short shareable invite codes with `HMAC-SHA256` using a secret key from `.env` (not plain SHA-256) and rate-limit the invite redeem endpoint (`N.F.R.5`).
+- Encrypt stored GitHub OAuth tokens (and refresh tokens if using expiring fine-grained tokens) and webhook secrets with `MultiFernet` so rotating keys later doesn't need a DB migration, and never send them to the browser (`N.F.R.6`).
+
+## Trade-offs
+
+- Big jobs like full-repo doc generation shouldn't run inside a normal HTTP request. They'll need a background worker/task so requests don't time out (`N.F.R.1`).
+- Every logged-in request hits the `sessions` table in Postgres. That's totally fine at this scale (one indexed lookup on `token_hash`), and if traffic ever grows huge I can cache sessions in Redis later.
