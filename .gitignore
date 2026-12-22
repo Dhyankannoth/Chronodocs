@@ -1,1 +1,17 @@
 /docs/learnings
+/docs/Learnings
+.env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+pgdata/
+/docs/Learnings
+.env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+pgdata/
