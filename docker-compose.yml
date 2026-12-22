@@ -1,0 +1,25 @@
+services:
+  db:
+    build:
+      context: ./db
+      dockerfile: Dockerfile
+    image: chronodoc-db:pg18
+    container_name: chronodoc-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-chronodoc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chronodoc_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-chronodoc}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    shm_size: 512mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-chronodoc} -d $${POSTGRES_DB:-chronodoc}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
