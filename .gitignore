@@ -15,3 +15,5 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 pgdata/
+node_modules/
+dist/

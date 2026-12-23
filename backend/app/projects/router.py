@@ -1,0 +1,224 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.dependencies import get_current_user
+from app.db.models import User
+from app.db.session import get_db
+from app.projects.dependencies import ProjectAccess, require_project_role
+from app.projects.schemas import (
+    CollaboratorOut,
+    CollaboratorRoleUpdate,
+    OwnershipTransferRequest,
+    ProjectCreate,
+    ProjectListItem,
+    ProjectOut,
+    ProjectUpdate,
+)
+from app.projects.service import (
+    CollaboratorNotFoundError,
+    CollaboratorPermissionError,
+    DeletionLimitReachedError,
+    InvalidRoleChangeError,
+    OwnerCannotLeaveError,
+    OwnerRoleProtectedError,
+    ProjectLimitReachedError,
+    ProjectNotFoundError,
+    create_project,
+    delete_project,
+    list_collaborators,
+    list_user_projects,
+    remove_collaborator,
+    transfer_project_ownership,
+    update_collaborator_role,
+    update_project,
+)
+
+router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+def _to_project_out(access_or_project, role: str, collaborator_count: int) -> ProjectOut:
+    return ProjectOut(
+        id=access_or_project.id,
+        created_by=access_or_project.created_by,
+        name=access_or_project.name,
+        github_repo_url=access_or_project.github_repo_url,
+        default_branch=access_or_project.default_branch,
+        last_synced_commit_sha=access_or_project.last_synced_commit_sha,
+        created_at=access_or_project.created_at,
+        role=role,
+        collaborator_count=collaborator_count,
+    )
+
+
+@router.get("", response_model=list[ProjectListItem])
+async def get_projects(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[ProjectListItem]:
+    return await list_user_projects(db, current_user.id)
+
+
+@router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
+async def post_project(
+    payload: ProjectCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ProjectOut:
+    try:
+        project = await create_project(db, current_user, payload)
+        await db.commit()
+    except ProjectLimitReachedError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+    return _to_project_out(project, role="owner", collaborator_count=1)
+
+
+@router.get("/{project_id}", response_model=ProjectOut)
+async def get_project(
+    access: ProjectAccess = Depends(require_project_role("viewer")),
+) -> ProjectOut:
+    return _to_project_out(
+        access.project,
+        role=access.role,
+        collaborator_count=access.collaborator_count,
+    )
+
+
+@router.patch("/{project_id}", response_model=ProjectOut)
+async def patch_project(
+    payload: ProjectUpdate,
+    access: ProjectAccess = Depends(require_project_role("owner")),
+    db: AsyncSession = Depends(get_db),
+) -> ProjectOut:
+    project = await update_project(db, access.project, payload)
+    await db.commit()
+    return _to_project_out(
+        project,
+        role=access.role,
+        collaborator_count=access.collaborator_count,
+    )
+
+
+@router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_project(
+    access: ProjectAccess = Depends(require_project_role("owner")),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    try:
+        await delete_project(db, access.user, access.project)
+        await db.commit()
+    except ProjectNotFoundError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except DeletionLimitReachedError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+        ) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{project_id}/collaborators", response_model=list[CollaboratorOut])
+async def get_project_collaborators(
+    access: ProjectAccess = Depends(require_project_role("viewer")),
+    db: AsyncSession = Depends(get_db),
+) -> list[CollaboratorOut]:
+    return await list_collaborators(db, access.project.id)
+
+
+@router.patch(
+    "/{project_id}/collaborators/{user_id}",
+    response_model=CollaboratorOut,
+)
+async def patch_project_collaborator(
+    user_id: uuid.UUID,
+    payload: CollaboratorRoleUpdate,
+    access: ProjectAccess = Depends(require_project_role("owner")),
+    db: AsyncSession = Depends(get_db),
+) -> CollaboratorOut:
+    try:
+        updated = await update_collaborator_role(
+            db, access.project.id, user_id, payload.role
+        )
+        await db.commit()
+    except CollaboratorNotFoundError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except (OwnerRoleProtectedError, InvalidRoleChangeError) as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    return updated
+
+
+@router.delete(
+    "/{project_id}/collaborators/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_project_collaborator(
+    user_id: uuid.UUID,
+    access: ProjectAccess = Depends(require_project_role("viewer")),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    try:
+        await remove_collaborator(
+            db,
+            access.project.id,
+            actor=access.user,
+            actor_role=access.role,
+            target_user_id=user_id,
+        )
+        await db.commit()
+    except CollaboratorPermissionError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except CollaboratorNotFoundError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except OwnerCannotLeaveError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/{project_id}/transfer-ownership",
+    response_model=CollaboratorOut,
+)
+async def post_transfer_ownership(
+    payload: OwnershipTransferRequest,
+    access: ProjectAccess = Depends(require_project_role("owner")),
+    db: AsyncSession = Depends(get_db),
+) -> CollaboratorOut:
+    try:
+        promoted = await transfer_project_ownership(
+            db,
+            access.project.id,
+            current_owner=access.user,
+            new_owner_id=payload.new_owner_id,
+        )
+        await db.commit()
+    except CollaboratorNotFoundError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except InvalidRoleChangeError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    except CollaboratorPermissionError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    return promoted
