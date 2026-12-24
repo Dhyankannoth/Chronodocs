@@ -6,7 +6,8 @@ from typing import Any
 import httpx
 import pytest
 from cryptography.fernet import Fernet
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.auth.security import TokenCipher
 from app.auth.service import create_session
@@ -14,9 +15,26 @@ from app.config import settings
 from app.db.models import Project, ProjectCollaborator, User
 from app.db.session import get_db
 from app.main import app
+from app.rag.dependencies import get_embedding_provider, get_indexing_session_factory
+from app.rag.embeddings import FakeEmbeddingProvider
 
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
+
+@pytest.fixture(autouse=True)
+async def _default_rag_test_overrides() -> AsyncGenerator[None, None]:
+    engine = create_async_engine(settings.database_url, poolclass=NullPool)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    fake_provider = FakeEmbeddingProvider(model_name=settings.embedding_model)
+    app.dependency_overrides[get_embedding_provider] = lambda: fake_provider
+    app.dependency_overrides[get_indexing_session_factory] = lambda: session_factory
+    try:
+        yield
+    finally:
+        app.dependency_overrides.pop(get_embedding_provider, None)
+        app.dependency_overrides.pop(get_indexing_session_factory, None)
+        await engine.dispose()
 
 
 @pytest.fixture

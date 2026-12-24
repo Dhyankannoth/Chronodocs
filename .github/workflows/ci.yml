@@ -37,6 +37,7 @@ jobs:
 
     env:
       DATABASE_URL: postgresql+psycopg://chronodoc:ci_test_password@127.0.0.1:5432/chronodoc_test
+      EMBEDDING_PROVIDER: fake
 
     steps:
       - name: Checkout repository
@@ -214,6 +215,18 @@ jobs:
               (
                   "Leftover pending_updates rows after test run",
                   "SELECT COUNT(*) FROM pending_updates",
+              ),
+              (
+                  "Leftover section_chunks rows after test run",
+                  "SELECT COUNT(*) FROM section_chunks",
+              ),
+              (
+                  "section_chunks rows with vector_dims(embedding) != 1024",
+                  "SELECT COUNT(*) FROM section_chunks WHERE vector_dims(embedding) != 1024",
+              ),
+              (
+                  "section_chunks rows with NULL chunk_tsv",
+                  "SELECT COUNT(*) FROM section_chunks WHERE chunk_tsv IS NULL",
               ),
           ]
 

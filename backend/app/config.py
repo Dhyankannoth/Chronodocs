@@ -22,6 +22,15 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_client_secret: str = ""
 
+    gemini_api_key: str = ""
+    embedding_provider: str = "gemini"
+    embedding_model: str = "gemini-embedding-001"
+    embedding_dimensions: int = 1024
+    embedding_timeout_seconds: float = 15.0
+    embedding_max_retries: int = 2
+    embedding_max_concurrency: int = 2
+    embedding_max_batch_size: int = 32
+
     model_config = SettingsConfigDict(
         env_file=ROOT_DIR / ".env",
         env_file_encoding="utf-8",
