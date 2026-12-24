@@ -2,8 +2,6 @@ name: CI
 
 on:
   push:
-    branches:
-      - main
   pull_request:
     branches:
       - main
@@ -189,6 +187,33 @@ jobs:
                   WHERE email LIKE '%@example.com'
                      OR email LIKE '%@test.chronodoc.local'
                   """,
+              ),
+              (
+                  "Sections with > 15 rows in section_revisions",
+                  """
+                  SELECT COUNT(*) FROM (
+                      SELECT section_id
+                      FROM section_revisions
+                      GROUP BY section_id
+                      HAVING COUNT(*) > 15
+                  ) t
+                  """,
+              ),
+              (
+                  "Leftover documents rows after test run",
+                  "SELECT COUNT(*) FROM documents",
+              ),
+              (
+                  "Leftover doc_sections rows after test run",
+                  "SELECT COUNT(*) FROM doc_sections",
+              ),
+              (
+                  "Leftover section_revisions rows after test run",
+                  "SELECT COUNT(*) FROM section_revisions",
+              ),
+              (
+                  "Leftover pending_updates rows after test run",
+                  "SELECT COUNT(*) FROM pending_updates",
               ),
           ]
 
