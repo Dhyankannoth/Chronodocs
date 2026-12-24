@@ -14,6 +14,13 @@ from app.auth.service import create_session
 from app.config import settings
 from app.db.models import Project, ProjectCollaborator, User
 from app.db.session import get_db
+from app.generation.dependencies import (
+    get_generation_session_factory,
+    get_llm_provider,
+    get_repo_ownership_verifier,
+    get_token_cipher,
+)
+from app.generation.llm import FakeLLMProvider
 from app.main import app
 from app.rag.dependencies import get_embedding_provider, get_indexing_session_factory
 from app.rag.embeddings import FakeEmbeddingProvider
@@ -27,13 +34,22 @@ async def _default_rag_test_overrides() -> AsyncGenerator[None, None]:
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     fake_provider = FakeEmbeddingProvider(model_name=settings.embedding_model)
+    fake_llm = FakeLLMProvider()
+    ephemeral_cipher = TokenCipher(Fernet.generate_key().decode("ascii"))
+
     app.dependency_overrides[get_embedding_provider] = lambda: fake_provider
     app.dependency_overrides[get_indexing_session_factory] = lambda: session_factory
+    app.dependency_overrides[get_generation_session_factory] = lambda: session_factory
+    app.dependency_overrides[get_llm_provider] = lambda: fake_llm
+    app.dependency_overrides[get_token_cipher] = lambda: ephemeral_cipher
     try:
         yield
     finally:
         app.dependency_overrides.pop(get_embedding_provider, None)
         app.dependency_overrides.pop(get_indexing_session_factory, None)
+        app.dependency_overrides.pop(get_generation_session_factory, None)
+        app.dependency_overrides.pop(get_llm_provider, None)
+        app.dependency_overrides.pop(get_token_cipher, None)
         await engine.dispose()
 
 
@@ -132,7 +148,11 @@ async def auth_client_factory(db_conn: AsyncConnection, db_session: AsyncSession
             finally:
                 await req_session.close()
 
+        async def _noop_verifier(*args: Any, **kwargs: Any) -> None:
+            return None
+
         app.dependency_overrides[get_db] = override_db
+        app.dependency_overrides.setdefault(get_repo_ownership_verifier, lambda: _noop_verifier)
         client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
             base_url="http://testserver",

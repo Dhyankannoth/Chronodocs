@@ -375,6 +375,12 @@ class GenerationJob(Base):
             name="valid_job_status",
         ),
         CheckConstraint("progress_pct BETWEEN 0 AND 100", name="valid_progress_pct"),
+        Index(
+            "uq_generation_jobs_one_active_full_gen",
+            "project_id",
+            unique=True,
+            postgresql_where=text("job_type = 'full_gen' AND status IN ('queued', 'running')"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -389,11 +395,13 @@ class GenerationJob(Base):
     job_type: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'queued'"))
     progress_pct: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    reserved_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class TokenUsageLog(Base):

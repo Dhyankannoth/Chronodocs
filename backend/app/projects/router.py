@@ -1,11 +1,25 @@
 import uuid
+from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
+from app.auth.security import TokenCipher
 from app.db.models import User
 from app.db.session import get_db
+from app.generation.dependencies import (
+    get_github_client_factory,
+    get_repo_ownership_verifier,
+    get_token_cipher,
+)
+from app.generation.github import (
+    GitHubClientProtocol,
+    GitHubError,
+    GitHubNotLinkedError,
+    GitHubOwnershipError,
+    GitHubRateLimitError,
+)
 from app.projects.dependencies import ProjectAccess, require_project_role
 from app.projects.schemas import (
     CollaboratorOut,
@@ -60,12 +74,38 @@ async def get_projects(
     return await list_user_projects(db, current_user.id)
 
 
+def _raise_for_github_error(exc: GitHubError) -> None:
+    if isinstance(exc, GitHubNotLinkedError):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    if isinstance(exc, GitHubOwnershipError):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if isinstance(exc, GitHubRateLimitError):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+    raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
 async def post_project(
     payload: ProjectCreate,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    cipher: TokenCipher = Depends(get_token_cipher),
+    github_client_factory: Callable[[str], GitHubClientProtocol] = Depends(get_github_client_factory),
+    verifier=Depends(get_repo_ownership_verifier),
 ) -> ProjectOut:
+    if payload.github_repo_url is not None:
+        try:
+            await verifier(
+                db,
+                owner_user_id=current_user.id,
+                repo_url=payload.github_repo_url,
+                cipher=cipher,
+                github_client_factory=github_client_factory,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        except GitHubError as exc:
+            _raise_for_github_error(exc)
     try:
         project = await create_project(db, current_user, payload)
         await db.commit()
@@ -94,7 +134,27 @@ async def patch_project(
     payload: ProjectUpdate,
     access: ProjectAccess = Depends(require_project_role("owner")),
     db: AsyncSession = Depends(get_db),
+    cipher: TokenCipher = Depends(get_token_cipher),
+    github_client_factory: Callable[[str], GitHubClientProtocol] = Depends(get_github_client_factory),
+    verifier=Depends(get_repo_ownership_verifier),
 ) -> ProjectOut:
+    if (
+        "github_repo_url" in payload.model_fields_set
+        and payload.github_repo_url is not None
+        and payload.github_repo_url != access.project.github_repo_url
+    ):
+        try:
+            await verifier(
+                db,
+                owner_user_id=access.user.id,
+                repo_url=payload.github_repo_url,
+                cipher=cipher,
+                github_client_factory=github_client_factory,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        except GitHubError as exc:
+            _raise_for_github_error(exc)
     project = await update_project(db, access.project, payload)
     await db.commit()
     return _to_project_out(

@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     frontend_url: str = "http://localhost:5173"
     backend_url: str = "http://localhost:8000"
-    initial_token_balance: int = 10000
+    initial_token_balance: int = 50000
 
     github_client_id: str = ""
     github_client_secret: str = ""
@@ -23,6 +23,14 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
 
     gemini_api_key: str = ""
+    llm_provider: str = "gemini"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    llm_timeout_seconds: float = 60.0
+    llm_max_retries: int = 2
+    full_gen_max_token_cap: int = 25000
+    section_regen_max_token_cap: int = 4000
+    stale_job_timeout_seconds: int = 900
+
     embedding_provider: str = "gemini"
     embedding_model: str = "gemini-embedding-001"
     embedding_dimensions: int = 1024

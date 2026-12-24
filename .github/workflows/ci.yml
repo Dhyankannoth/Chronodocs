@@ -38,6 +38,7 @@ jobs:
     env:
       DATABASE_URL: postgresql+psycopg://chronodoc:ci_test_password@127.0.0.1:5432/chronodoc_test
       EMBEDDING_PROVIDER: fake
+      LLM_PROVIDER: fake
 
     steps:
       - name: Checkout repository
@@ -227,6 +228,38 @@ jobs:
               (
                   "section_chunks rows with NULL chunk_tsv",
                   "SELECT COUNT(*) FROM section_chunks WHERE chunk_tsv IS NULL",
+              ),
+              (
+                  "Users with negative token_balance",
+                  "SELECT COUNT(*) FROM users WHERE token_balance < 0",
+              ),
+              (
+                  "Projects with > 1 active full_gen job",
+                  """
+                  SELECT COUNT(*) FROM (
+                      SELECT project_id
+                      FROM generation_jobs
+                      WHERE job_type = 'full_gen' AND status IN ('queued', 'running')
+                      GROUP BY project_id
+                      HAVING COUNT(*) > 1
+                  ) t
+                  """,
+              ),
+              (
+                  "Finished generation_jobs with NULL settled_at",
+                  """
+                  SELECT COUNT(*)
+                  FROM generation_jobs
+                  WHERE status IN ('completed', 'failed') AND settled_at IS NULL
+                  """,
+              ),
+              (
+                  "Leftover generation_jobs rows after test run",
+                  "SELECT COUNT(*) FROM generation_jobs",
+              ),
+              (
+                  "Leftover token_usage_logs rows after test run",
+                  "SELECT COUNT(*) FROM token_usage_logs",
               ),
           ]
 
