@@ -44,12 +44,33 @@ class UserProfileResponse(BaseModel):
     linked_providers: list[str]
 
 
+def _sanitize_link_next_path(raw_next: str | None) -> str:
+    if raw_next is None:
+        return "/settings"
+    cleaned = raw_next.strip()
+    if not cleaned or len(cleaned) > 256:
+        return "/settings"
+    if not cleaned.startswith("/") or cleaned.startswith("//"):
+        return "/settings"
+    if "\\" in cleaned or "://" in cleaned or "?" in cleaned or "#" in cleaned:
+        return "/settings"
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        return "/settings"
+    segments = [seg for seg in cleaned.split("/") if seg]
+    if any(seg == ".." for seg in segments):
+        return "/settings"
+    if cleaned == "/settings" or cleaned == "/projects" or cleaned.startswith("/projects/"):
+        return cleaned
+    return "/settings"
+
+
 def _start_oauth_redirect(
     provider: ProviderName,
     oauth_provider: OAuthProvider,
     cipher: TokenCipher,
     mode: str,
     user_id: str | None = None,
+    next_path: str | None = None,
 ) -> RedirectResponse:
     state = generate_oauth_state()
     code_verifier, code_challenge = generate_pkce_pair()
@@ -61,6 +82,8 @@ def _start_oauth_redirect(
     }
     if user_id is not None:
         payload["user_id"] = user_id
+    if mode == "link":
+        payload["next"] = _sanitize_link_next_path(next_path)
 
     sealed = seal_oauth_state_cookie(cipher, payload)
     redirect_url = oauth_provider.build_authorize_url(state=state, code_challenge=code_challenge)
@@ -88,12 +111,18 @@ async def oauth_login(
 @router.get("/{provider}/link")
 async def oauth_link(
     provider: ProviderName,
+    next_path: str | None = Query(default=None, alias="next"),
     current_user: User = Depends(get_current_user),
     oauth_provider: OAuthProvider = Depends(get_oauth_provider),
     cipher: TokenCipher = Depends(get_token_cipher),
 ) -> RedirectResponse:
     return _start_oauth_redirect(
-        provider, oauth_provider, cipher, mode="link", user_id=str(current_user.id)
+        provider,
+        oauth_provider,
+        cipher,
+        mode="link",
+        user_id=str(current_user.id),
+        next_path=next_path,
     )
 
 
@@ -147,8 +176,9 @@ async def oauth_callback(
             await db.rollback()
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
+        safe_next = _sanitize_link_next_path(state_data.get("next"))
         response = RedirectResponse(
-            url=f"{settings.frontend_url.rstrip('/')}/settings?linked={provider}",
+            url=f"{settings.frontend_url.rstrip('/')}{safe_next}?linked={provider}",
             status_code=status.HTTP_302_FOUND,
         )
         response.delete_cookie(settings.oauth_state_cookie_name)

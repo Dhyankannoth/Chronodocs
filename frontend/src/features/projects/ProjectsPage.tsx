@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -10,9 +10,25 @@ import {
   Plus,
   Settings,
 } from "lucide-react";
-import { ApiError, createProject, listProjects } from "../../api/client";
+import {
+  ApiError,
+  createProject,
+  importDocumentsFromGitHub,
+  inspectRepo,
+  listProjects,
+  triggerGeneration,
+} from "../../api/client";
 import { queryKeys } from "../../api/queryKeys";
-import type { ProjectCreate } from "../../api/types";
+import type { ProjectCreate, ProjectOut, RepoInspectOut } from "../../api/types";
+import { useAuth } from "../../auth/AuthContext";
+import {
+  LinkGitHubModal,
+  RepoDocsConfirmStep,
+  consumePendingGitHubIntent,
+  isValidGitHubRepoUrl,
+  normalizeGitHubRepoUrl,
+  type PendingGitHubIntent,
+} from "../auth";
 import { formatShortSha } from "../../lib/rbac";
 import {
   AlertBanner,
@@ -35,8 +51,11 @@ function formatCreateError(err: unknown): string {
     if (err.status === 400) {
       return err.message || "Please check the project details and try again.";
     }
+    if (err.status === 402) {
+      return err.message || "Insufficient token balance to start documentation generation.";
+    }
     if (err.status === 403) {
-      return err.message || "You do not have permission to create a project.";
+      return err.message || "You do not have permission to access this repository.";
     }
     if (err.status === 429) {
       return err.message || "Too many requests. Please wait and try again.";
@@ -59,15 +78,35 @@ function repoDisplayLabel(url: string | null): string {
   }
 }
 
+interface PartialFailureState {
+  project: ProjectOut;
+  message: string;
+  canImportRepoDocs: boolean;
+}
+
 export function ProjectsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user, refetchUser } = useAuth();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [name, setName] = useState("");
   const [repoUrl, setRepoUrl] = useState("");
   const [defaultBranch, setDefaultBranch] = useState("main");
   const [formError, setFormError] = useState<string | null>(null);
+
+  // GitHub link / repo inspection flow state
+  const [linkModalIntent, setLinkModalIntent] = useState<PendingGitHubIntent | null>(null);
+  const [inspection, setInspection] = useState<RepoInspectOut | null>(null);
+  const [generateDocsChecked, setGenerateDocsChecked] = useState(true);
+  const [isInspecting, setIsInspecting] = useState(false);
+  const [isFinalizingRepo, setIsFinalizingRepo] = useState(false);
+  const [resumeStatus, setResumeStatus] = useState<string | null>(null);
+  const [partialFailure, setPartialFailure] = useState<PartialFailureState | null>(null);
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+
+  const resumingRef = useRef(false);
+  const hasGitHub = user?.linked_providers.includes("github") ?? false;
 
   const projectsQuery = useQuery({
     queryKey: queryKeys.projects,
@@ -92,6 +131,10 @@ export function ProjectsPage() {
     setRepoUrl("");
     setDefaultBranch("main");
     setFormError(null);
+    setInspection(null);
+    setGenerateDocsChecked(true);
+    setIsInspecting(false);
+    setIsFinalizingRepo(false);
   }
 
   function openModal() {
@@ -100,10 +143,161 @@ export function ProjectsPage() {
   }
 
   function closeModal() {
-    if (createMutation.isPending) return;
+    if (createMutation.isPending || isInspecting || isFinalizingRepo) return;
     setModalOpen(false);
     setFormError(null);
+    setInspection(null);
+    setGenerateDocsChecked(true);
   }
+
+  async function finalizeRepoProject(
+    payload: { name: string; github_repo_url: string; default_branch: string },
+    mode: "generate" | "import",
+    canImportRepoDocs: boolean,
+  ) {
+    setIsFinalizingRepo(true);
+    setFormError(null);
+    setResumeStatus(
+      mode === "generate"
+        ? "Creating project and starting documentation generation..."
+        : "Creating project and importing existing repository docs...",
+    );
+
+    let created: ProjectOut | null = null;
+    try {
+      created = await createProject(payload);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+
+      if (mode === "generate") {
+        await triggerGeneration(created.id);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: queryKeys.jobs(created.id) }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.me }),
+        ]);
+        setModalOpen(false);
+        setResumeStatus(null);
+        resetForm();
+        navigate(`/projects/${created.id}/jobs`);
+      } else {
+        await importDocumentsFromGitHub(created.id);
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.documents(created.id),
+        });
+        setModalOpen(false);
+        setResumeStatus(null);
+        resetForm();
+        navigate(`/projects/${created.id}/docs`);
+      }
+    } catch (err) {
+      setResumeStatus(null);
+      if (created) {
+        setModalOpen(false);
+        setInspection(null);
+        setPartialFailure({
+          project: created,
+          message: formatCreateError(err),
+          canImportRepoDocs,
+        });
+      } else {
+        if (err instanceof ApiError && err.status === 400 && err.message.toLowerCase().includes("link a github")) {
+          await refetchUser();
+          if (user) {
+            setModalOpen(false);
+            setLinkModalIntent({
+              kind: "create_with_repo",
+              userId: user.id,
+              createdAt: Date.now(),
+              ...payload,
+            });
+            return;
+          }
+        }
+        setModalOpen(true);
+        setFormError(formatCreateError(err));
+      }
+    } finally {
+      setIsFinalizingRepo(false);
+    }
+  }
+
+  async function inspectAndProceed(payload: {
+    name: string;
+    github_repo_url: string;
+    default_branch: string;
+  }) {
+    setIsInspecting(true);
+    setFormError(null);
+    setResumeStatus("Inspecting repository for existing documentation...");
+
+    try {
+      const result = await inspectRepo({
+        github_repo_url: payload.github_repo_url,
+        default_branch: payload.default_branch,
+      });
+
+      if (result.has_existing_docs) {
+        setResumeStatus(null);
+        setInspection(result);
+        setGenerateDocsChecked(true);
+        setModalOpen(true);
+        return;
+      }
+
+      await finalizeRepoProject(payload, "generate", false);
+    } catch (err) {
+      setResumeStatus(null);
+      if (err instanceof ApiError && err.status === 400 && err.message.toLowerCase().includes("link a github")) {
+        await refetchUser();
+        if (user) {
+          setModalOpen(false);
+          setLinkModalIntent({
+            kind: "create_with_repo",
+            userId: user.id,
+            createdAt: Date.now(),
+            ...payload,
+          });
+          return;
+        }
+      }
+      setModalOpen(true);
+      setFormError(formatCreateError(err));
+    } finally {
+      setIsInspecting(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!user || resumingRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("linked") !== "github") return;
+
+    if (!user.linked_providers.includes("github")) return;
+
+    const intent = consumePendingGitHubIntent(user.id, "create_with_repo");
+    params.delete("linked");
+    const qs = params.toString();
+    window.history.replaceState(
+      {},
+      "",
+      `${window.location.pathname}${qs ? `?${qs}` : ""}`,
+    );
+
+    if (!intent || intent.kind !== "create_with_repo") return;
+
+    resumingRef.current = true;
+    setName(intent.name);
+    setRepoUrl(intent.github_repo_url);
+    setDefaultBranch(intent.default_branch);
+    setModalOpen(true);
+
+    void inspectAndProceed({
+      name: intent.name,
+      github_repo_url: intent.github_repo_url,
+      default_branch: intent.default_branch,
+    }).finally(() => {
+      resumingRef.current = false;
+    });
+  }, [user]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -116,17 +310,103 @@ export function ProjectsPage() {
     const trimmedRepo = repoUrl.trim();
     const trimmedBranch = defaultBranch.trim() || "main";
 
-    setFormError(null);
-    createMutation.mutate({
+    if (!trimmedRepo) {
+      setFormError(null);
+      createMutation.mutate({
+        name: trimmedName,
+        github_repo_url: null,
+        default_branch: trimmedBranch,
+      });
+      return;
+    }
+
+    if (!isValidGitHubRepoUrl(trimmedRepo)) {
+      setFormError("GitHub repository URL must look like https://github.com/<owner>/<repo>.");
+      return;
+    }
+
+    const normalizedRepo = normalizeGitHubRepoUrl(trimmedRepo);
+    const payload = {
       name: trimmedName,
-      github_repo_url: trimmedRepo ? trimmedRepo : null,
+      github_repo_url: normalizedRepo,
       default_branch: trimmedBranch,
-    });
+    };
+
+    if (!hasGitHub && user) {
+      setFormError(null);
+      setModalOpen(false);
+      setLinkModalIntent({
+        kind: "create_with_repo",
+        userId: user.id,
+        createdAt: Date.now(),
+        ...payload,
+      });
+      return;
+    }
+
+    void inspectAndProceed(payload);
+  }
+
+  async function handleConfirmAfterInspect() {
+    if (!inspection) return;
+    await finalizeRepoProject(
+      {
+        name: name.trim(),
+        github_repo_url: inspection.repo_url,
+        default_branch: inspection.default_branch,
+      },
+      generateDocsChecked ? "generate" : "import",
+      inspection.has_existing_docs,
+    );
+  }
+
+  async function handleRetryGeneration() {
+    if (!partialFailure) return;
+    setRecoveryBusy(true);
+    try {
+      await triggerGeneration(partialFailure.project.id);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.jobs(partialFailure.project.id) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.me }),
+      ]);
+      const targetId = partialFailure.project.id;
+      setPartialFailure(null);
+      navigate(`/projects/${targetId}/jobs`);
+    } catch (err) {
+      setPartialFailure({
+        ...partialFailure,
+        message: formatCreateError(err),
+      });
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }
+
+  async function handleRecoveryImportDocs() {
+    if (!partialFailure) return;
+    setRecoveryBusy(true);
+    try {
+      await importDocumentsFromGitHub(partialFailure.project.id);
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.documents(partialFailure.project.id),
+      });
+      const targetId = partialFailure.project.id;
+      setPartialFailure(null);
+      navigate(`/projects/${targetId}/docs`);
+    } catch (err) {
+      setPartialFailure({
+        ...partialFailure,
+        message: formatCreateError(err),
+      });
+    } finally {
+      setRecoveryBusy(false);
+    }
   }
 
   const projects = projectsQuery.data ?? [];
   const activeCount = projects.length;
   const atProjectCap = activeCount >= MAX_ACTIVE_PROJECTS;
+  const busy = createMutation.isPending || isInspecting || isFinalizingRepo;
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8 md:px-10">
@@ -156,6 +436,49 @@ export function ProjectsPage() {
           <span>New project</span>
         </Button>
       </div>
+
+      {partialFailure && (
+        <div className="mt-5">
+          <AlertBanner
+            tone="warning"
+            title={`Project "${partialFailure.project.name}" was created, but documentation setup did not complete`}
+            onDismiss={() => setPartialFailure(null)}
+          >
+            <p>{partialFailure.message}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="primary"
+                loading={recoveryBusy}
+                onClick={handleRetryGeneration}
+              >
+                Retry generation
+              </Button>
+              {partialFailure.canImportRepoDocs && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={recoveryBusy}
+                  onClick={handleRecoveryImportDocs}
+                >
+                  Import existing repo docs
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  const targetId = partialFailure.project.id;
+                  setPartialFailure(null);
+                  navigate(`/projects/${targetId}/docs`);
+                }}
+              >
+                Open project
+              </Button>
+            </div>
+          </AlertBanner>
+        </div>
+      )}
 
       <div className="mt-6">
         {projectsQuery.isLoading ? (
@@ -282,79 +605,122 @@ export function ProjectsPage() {
 
       <Modal
         open={modalOpen}
-        title="New project"
-        description="Start with Markdown documentation or connect a GitHub repository."
+        title={inspection ? "Existing documentation found" : "New project"}
+        description={
+          inspection
+            ? "Choose whether to generate fresh AI documentation or import the repository's Markdown files."
+            : "Start with Markdown documentation or connect a GitHub repository."
+        }
         onClose={closeModal}
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {formError && <AlertBanner tone="error">{formError}</AlertBanner>}
+        {inspection ? (
+          <RepoDocsConfirmStep
+            inspection={inspection}
+            actionPrefix="Create"
+            generateDocs={generateDocsChecked}
+            onGenerateDocsChange={setGenerateDocsChecked}
+            isSubmitting={isFinalizingRepo}
+            error={formError}
+            onBack={() => {
+              if (!isFinalizingRepo) {
+                setInspection(null);
+                setFormError(null);
+              }
+            }}
+            onConfirm={() => {
+              void handleConfirmAfterInspect();
+            }}
+          />
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {resumeStatus && <AlertBanner tone="info">{resumeStatus}</AlertBanner>}
+            {formError && <AlertBanner tone="error">{formError}</AlertBanner>}
 
-          <div>
-            <label
-              htmlFor="new-project-name"
-              className="block text-xs font-medium text-zinc-700"
-            >
-              Project name
-            </label>
-            <input
-              id="new-project-name"
-              type="text"
-              required
-              autoFocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Atlas API"
-              className="mt-1.5 h-9 w-full rounded-lg border border-stone-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
-            />
-          </div>
+            <div>
+              <label
+                htmlFor="new-project-name"
+                className="block text-xs font-medium text-zinc-700"
+              >
+                Project name
+              </label>
+              <input
+                id="new-project-name"
+                type="text"
+                required
+                autoFocus
+                disabled={busy}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Atlas API"
+                className="mt-1.5 h-9 w-full rounded-lg border border-stone-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:bg-stone-50"
+              />
+            </div>
 
-          <div>
-            <label
-              htmlFor="new-project-repo"
-              className="block text-xs font-medium text-zinc-700"
-            >
-              GitHub repository URL <span className="font-normal text-zinc-400">(optional)</span>
-            </label>
-            <input
-              id="new-project-repo"
-              type="url"
-              value={repoUrl}
-              onChange={(e) => setRepoUrl(e.target.value)}
-              placeholder="https://github.com/org/repo"
-              className="mt-1.5 h-9 w-full rounded-lg border border-stone-200 bg-white px-3 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
-            />
-            <p className="mt-1 text-xs text-zinc-500">
-              Leave blank to use Chronodoc with Markdown imports only.
-            </p>
-          </div>
+            <div>
+              <label
+                htmlFor="new-project-repo"
+                className="block text-xs font-medium text-zinc-700"
+              >
+                GitHub repository URL <span className="font-normal text-zinc-400">(optional)</span>
+              </label>
+              <input
+                id="new-project-repo"
+                type="url"
+                disabled={busy}
+                value={repoUrl}
+                onChange={(e) => setRepoUrl(e.target.value)}
+                placeholder="https://github.com/org/repo"
+                className="mt-1.5 h-9 w-full rounded-lg border border-stone-200 bg-white px-3 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:bg-stone-50"
+              />
+              <p className="mt-1 text-xs text-zinc-500">
+                Leave blank to use Chronodoc with Markdown imports only.
+              </p>
+            </div>
 
-          <div>
-            <label
-              htmlFor="new-project-branch"
-              className="block text-xs font-medium text-zinc-700"
-            >
-              Default branch
-            </label>
-            <input
-              id="new-project-branch"
-              type="text"
-              value={defaultBranch}
-              onChange={(e) => setDefaultBranch(e.target.value)}
-              placeholder="main"
-              className="mt-1.5 h-9 w-full rounded-lg border border-stone-200 bg-white px-3 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
-            />
-          </div>
+            <div>
+              <label
+                htmlFor="new-project-branch"
+                className="block text-xs font-medium text-zinc-700"
+              >
+                Default branch
+              </label>
+              <input
+                id="new-project-branch"
+                type="text"
+                disabled={busy}
+                value={defaultBranch}
+                onChange={(e) => setDefaultBranch(e.target.value)}
+                placeholder="main"
+                className="mt-1.5 h-9 w-full rounded-lg border border-stone-200 bg-white px-3 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:bg-stone-50"
+              />
+            </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-stone-100 pt-4">
-            <Button variant="secondary" onClick={closeModal} disabled={createMutation.isPending}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" loading={createMutation.isPending}>
-              Create project
-            </Button>
-          </div>
-        </form>
+            <div className="flex items-center justify-end gap-2 border-t border-stone-100 pt-4">
+              <Button variant="secondary" onClick={closeModal} disabled={busy}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" loading={busy}>
+                {repoUrl.trim() ? "Continue" : "Create project"}
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
+
+      {linkModalIntent && linkModalIntent.kind === "create_with_repo" && (
+        <LinkGitHubModal
+          open
+          projectName={linkModalIntent.name}
+          repoUrl={linkModalIntent.github_repo_url}
+          defaultBranch={linkModalIntent.default_branch}
+          nextPath="/projects"
+          intent={linkModalIntent}
+          onClose={() => {
+            setLinkModalIntent(null);
+            setModalOpen(true);
+          }}
+        />
+      )}
     </div>
   );
 }

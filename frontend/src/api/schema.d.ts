@@ -107,6 +107,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/inspect-repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Inspect Repo */
+        post: operations["post_inspect_repo_projects_inspect_repo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}": {
         parameters: {
             query?: never;
@@ -207,6 +224,23 @@ export interface paths {
         put?: never;
         /** Post Import Documents */
         post: operations["post_import_documents_projects__project_id__documents_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/documents/import-from-github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Import Documents From Github */
+        post: operations["post_import_documents_from_github_projects__project_id__documents_import_from_github_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -823,6 +857,35 @@ export interface components {
              */
             project_id: string;
         };
+        /** RepoDocFileOut */
+        RepoDocFileOut: {
+            /** Path */
+            path: string;
+            /** Size */
+            size: number;
+        };
+        /** RepoInspectOut */
+        RepoInspectOut: {
+            /** Repo Url */
+            repo_url: string;
+            /** Default Branch */
+            default_branch: string;
+            /** Commit Sha */
+            commit_sha: string;
+            /** Has Existing Docs */
+            has_existing_docs: boolean;
+            /** Doc Files */
+            doc_files: components["schemas"]["RepoDocFileOut"][];
+            /** Total Doc Files */
+            total_doc_files: number;
+        };
+        /** RepoInspectRequest */
+        RepoInspectRequest: {
+            /** Github Repo Url */
+            github_repo_url: string;
+            /** Default Branch */
+            default_branch?: string | null;
+        };
         /** RevisionOut */
         RevisionOut: {
             /**
@@ -1036,7 +1099,9 @@ export interface operations {
     };
     oauth_link_auth__provider__link_get: {
         parameters: {
-            query?: never;
+            query?: {
+                next?: string | null;
+            };
             header?: never;
             path: {
                 provider: "github" | "google";
@@ -1177,6 +1242,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_inspect_repo_projects_inspect_repo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoInspectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoInspectOut"];
                 };
             };
             /** @description Validation Error */
@@ -1497,6 +1595,37 @@ export interface operations {
                 "multipart/form-data": components["schemas"]["Body_post_import_documents_projects__project_id__documents_import_post"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentWithSectionsOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_import_documents_from_github_projects__project_id__documents_import_from_github_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             201: {

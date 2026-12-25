@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, getMe, logout as apiLogout } from "../api/client";
 import { queryKeys } from "../api/queryKeys";
 import type { UserProfile } from "../api/types";
+import { clearPendingGitHubIntent } from "../features/auth/githubLinkIntent";
 
 interface AuthContextValue {
   user: UserProfile | null;
@@ -40,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await apiLogout();
+    clearPendingGitHubIntent();
     queryClient.setQueryData(queryKeys.me, null);
     queryClient.removeQueries({
       predicate: (query) => query.queryKey[0] !== "me",

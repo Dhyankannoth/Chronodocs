@@ -338,6 +338,9 @@ async def import_markdown_document(
     filename: str | None,
     raw_bytes: bytes,
     max_bytes: int = MAX_IMPORT_FILE_BYTES,
+    slug_override: str | None = None,
+    title_override: str | None = None,
+    commit_sha: str | None = None,
 ) -> DocumentWithSections:
     safe_name, md_text = validate_markdown_upload(
         filename,
@@ -345,11 +348,15 @@ async def import_markdown_document(
         max_bytes=max_bytes,
     )
     try:
-        slug = slugify_document_name(safe_name)
+        slug = (
+            slugify_document_name(slug_override)
+            if slug_override is not None
+            else slugify_document_name(safe_name)
+        )
     except ValueError as exc:
         raise InvalidUploadError(str(exc)) from exc
 
-    title = title_from_filename(safe_name)
+    title = title_override.strip() if title_override and title_override.strip() else title_from_filename(safe_name)
     parsed_sections = split_markdown_into_sections(md_text, fallback_title=title)
 
     doc = await create_document(
@@ -379,6 +386,7 @@ async def import_markdown_document(
             content=clean_content,
             source="import",
             author_id=author_id,
+            commit_sha=commit_sha,
         )
         created_sections.append(sec)
 

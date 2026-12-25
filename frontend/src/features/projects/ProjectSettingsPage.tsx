@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRightLeft,
+  Lock,
   LogOut,
   ShieldAlert,
   Trash2,
@@ -12,15 +13,32 @@ import {
 import {
   ApiError,
   deleteProject,
+  importDocumentsFromGitHub,
+  inspectRepo,
   listCollaborators,
+  listDocuments,
   removeCollaborator,
   transferOwnership,
+  triggerGeneration,
   updateCollaboratorRole,
   updateProject,
 } from "../../api/client";
 import { queryKeys } from "../../api/queryKeys";
-import type { CollaboratorOut, ProjectOut, ProjectUpdate } from "../../api/types";
+import type {
+  CollaboratorOut,
+  ProjectOut,
+  ProjectUpdate,
+  RepoInspectOut,
+} from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
+import {
+  LinkGitHubModal,
+  RepoDocsConfirmStep,
+  consumePendingGitHubIntent,
+  isValidGitHubRepoUrl,
+  normalizeGitHubRepoUrl,
+  type PendingGitHubIntent,
+} from "../auth";
 import {
   canAdminProject,
   canEdit,
@@ -40,7 +58,9 @@ import {
 function formatProjectError(err: unknown, context: string): string {
   if (err instanceof ApiError) {
     if (err.status === 400) return err.message || `Invalid request while ${context}.`;
+    if (err.status === 402) return err.message || `Insufficient token balance while ${context}.`;
     if (err.status === 403) return err.message || `You do not have permission for this action.`;
+    if (err.status === 409) return err.message || `Conflict while ${context}.`;
     if (err.status === 429) return err.message || `Rate limit reached while ${context}.`;
     if (err.status === 502) return err.message || `Upstream service error while ${context}.`;
     return err.message;
@@ -56,26 +76,41 @@ export function ProjectSettingsPage({
   reindexPanel?: (project: ProjectOut) => ReactNode;
 }) {
   const { project } = useOutletContext<{ project: ProjectOut }>();
-  const { user } = useAuth();
+  const { user, refetchUser } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const isOwner = canAdminProject(project.role);
   const canEditProject = canEdit(project.role);
   const canLeave = canLeaveProject(project.role);
+  const hasGitHub = user?.linked_providers.includes("github") ?? false;
 
   // General form state
   const [name, setName] = useState(project.name);
   const [repoUrl, setRepoUrl] = useState(project.github_repo_url ?? "");
   const [defaultBranch, setDefaultBranch] = useState(project.default_branch);
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  // Link GitHub / repo docs inspection state (for empty projects attaching a repo)
+  const [linkModalIntent, setLinkModalIntent] = useState<PendingGitHubIntent | null>(null);
+  const [inspection, setInspection] = useState<RepoInspectOut | null>(null);
+  const [pendingAttachPayload, setPendingAttachPayload] = useState<{
+    name: string;
+    github_repo_url: string;
+    default_branch: string;
+  } | null>(null);
+  const [generateDocsChecked, setGenerateDocsChecked] = useState(true);
+  const [isInspectingRepo, setIsInspectingRepo] = useState(false);
+  const [isFinalizingAttach, setIsFinalizingAttach] = useState(false);
+  const [attachModalError, setAttachModalError] = useState<string | null>(null);
+  const resumingRef = useRef(false);
 
   useEffect(() => {
     setName(project.name);
     setRepoUrl(project.github_repo_url ?? "");
     setDefaultBranch(project.default_branch);
-    setSaveSuccess(false);
+    setSaveSuccess(null);
     setSaveError(null);
   }, [project.id, project.name, project.github_repo_url, project.default_branch]);
 
@@ -88,6 +123,12 @@ export function ProjectSettingsPage({
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const documentsQuery = useQuery({
+    queryKey: queryKeys.documents(project.id),
+    queryFn: () => listDocuments(project.id),
+  });
+  const hasDocuments = (documentsQuery.data?.length ?? 0) > 0;
+
   const collaboratorsQuery = useQuery({
     queryKey: queryKeys.collaborators(project.id),
     queryFn: () => listCollaborators(project.id),
@@ -97,14 +138,14 @@ export function ProjectSettingsPage({
     mutationFn: (payload: ProjectUpdate) => updateProject(project.id, payload),
     onSuccess: async () => {
       setSaveError(null);
-      setSaveSuccess(true);
+      setSaveSuccess("Project settings saved.");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.project(project.id) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.projects }),
       ]);
     },
     onError: (err) => {
-      setSaveSuccess(false);
+      setSaveSuccess(null);
       setSaveError(formatProjectError(err, "saving project settings"));
     },
   });
@@ -195,26 +236,196 @@ export function ProjectSettingsPage({
     },
   });
 
+  async function finalizeAttachRepo(
+    payload: { name: string; github_repo_url: string; default_branch: string },
+    mode: "generate" | "import",
+  ) {
+    setIsFinalizingAttach(true);
+    setAttachModalError(null);
+    setSaveError(null);
+    let updated = false;
+    try {
+      await updateProject(project.id, payload);
+      updated = true;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.project(project.id) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.projects }),
+      ]);
+
+      if (mode === "generate") {
+        await triggerGeneration(project.id);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: queryKeys.jobs(project.id) }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.me }),
+        ]);
+        setInspection(null);
+        setPendingAttachPayload(null);
+        navigate(`/projects/${project.id}/jobs`);
+      } else {
+        await importDocumentsFromGitHub(project.id);
+        await queryClient.invalidateQueries({ queryKey: queryKeys.documents(project.id) });
+        setInspection(null);
+        setPendingAttachPayload(null);
+        navigate(`/projects/${project.id}/docs`);
+      }
+    } catch (err) {
+      const msg = formatProjectError(
+        err,
+        updated ? "setting up repository documentation" : "attaching repository",
+      );
+      if (inspection) {
+        setAttachModalError(msg);
+      } else {
+        setSaveError(
+          updated
+            ? `Repository attached, but documentation setup failed: ${msg}`
+            : msg,
+        );
+      }
+    } finally {
+      setIsFinalizingAttach(false);
+    }
+  }
+
+  async function inspectAndAttach(payload: {
+    name: string;
+    github_repo_url: string;
+    default_branch: string;
+  }) {
+    setIsInspectingRepo(true);
+    setSaveError(null);
+    setSaveSuccess(null);
+    setAttachModalError(null);
+    try {
+      const result = await inspectRepo({
+        github_repo_url: payload.github_repo_url,
+        default_branch: payload.default_branch,
+      });
+      if (result.has_existing_docs) {
+        setPendingAttachPayload(payload);
+        setInspection(result);
+        setGenerateDocsChecked(true);
+        return;
+      }
+      await finalizeAttachRepo(payload, "generate");
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        err.status === 400 &&
+        err.message.toLowerCase().includes("link a github")
+      ) {
+        await refetchUser();
+        if (user) {
+          setLinkModalIntent({
+            kind: "attach_repo",
+            userId: user.id,
+            projectId: project.id,
+            createdAt: Date.now(),
+            ...payload,
+          });
+          return;
+        }
+      }
+      setSaveError(formatProjectError(err, "inspecting repository"));
+    } finally {
+      setIsInspectingRepo(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!user || !isOwner || resumingRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("linked") !== "github") return;
+    if (!user.linked_providers.includes("github")) return;
+
+    const intent = consumePendingGitHubIntent(user.id, "attach_repo");
+    params.delete("linked");
+    const qs = params.toString();
+    window.history.replaceState(
+      {},
+      "",
+      `${window.location.pathname}${qs ? `?${qs}` : ""}`,
+    );
+
+    if (!intent || intent.kind !== "attach_repo" || intent.projectId !== project.id) {
+      return;
+    }
+
+    resumingRef.current = true;
+    setName(intent.name);
+    setRepoUrl(intent.github_repo_url);
+    setDefaultBranch(intent.default_branch);
+
+    void inspectAndAttach({
+      name: intent.name,
+      github_repo_url: intent.github_repo_url,
+      default_branch: intent.default_branch,
+    }).finally(() => {
+      resumingRef.current = false;
+    });
+  }, [user, isOwner, project.id]);
+
   function handleSaveGeneral(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setSaveSuccess(false);
+      setSaveSuccess(null);
       setSaveError("Project name is required.");
       return;
     }
-    const trimmedRepo = repoUrl.trim();
     const trimmedBranch = defaultBranch.trim() || "main";
-    setSaveSuccess(false);
+    setSaveSuccess(null);
     setSaveError(null);
-    updateProjectMutation.mutate({
+
+    if (hasDocuments) {
+      updateProjectMutation.mutate({
+        name: trimmedName,
+        default_branch: trimmedBranch,
+      });
+      return;
+    }
+
+    const trimmedRepo = repoUrl.trim();
+    const normalizedRepo = trimmedRepo ? normalizeGitHubRepoUrl(trimmedRepo) : null;
+    const repoChanged = normalizedRepo !== project.github_repo_url;
+
+    if (!repoChanged || normalizedRepo === null) {
+      updateProjectMutation.mutate({
+        name: trimmedName,
+        github_repo_url: normalizedRepo,
+        default_branch: trimmedBranch,
+      });
+      return;
+    }
+
+    if (!isValidGitHubRepoUrl(trimmedRepo)) {
+      setSaveError("GitHub repository URL must look like https://github.com/<owner>/<repo>.");
+      return;
+    }
+
+    const payload = {
       name: trimmedName,
-      github_repo_url: trimmedRepo ? trimmedRepo : null,
+      github_repo_url: normalizedRepo,
       default_branch: trimmedBranch,
-    });
+    };
+
+    if (!hasGitHub && user) {
+      setLinkModalIntent({
+        kind: "attach_repo",
+        userId: user.id,
+        projectId: project.id,
+        createdAt: Date.now(),
+        ...payload,
+      });
+      return;
+    }
+
+    void inspectAndAttach(payload);
   }
 
   const collaborators = collaboratorsQuery.data ?? [];
+  const generalBusy =
+    updateProjectMutation.isPending || isInspectingRepo || isFinalizingAttach;
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-8 md:px-10">
@@ -251,8 +462,8 @@ export function ProjectSettingsPage({
                 </AlertBanner>
               )}
               {saveSuccess && (
-                <AlertBanner tone="success" onDismiss={() => setSaveSuccess(false)}>
-                  Project settings saved.
+                <AlertBanner tone="success" onDismiss={() => setSaveSuccess(null)}>
+                  {saveSuccess}
                 </AlertBanner>
               )}
 
@@ -267,9 +478,10 @@ export function ProjectSettingsPage({
                   id="project-name"
                   type="text"
                   required
+                  disabled={generalBusy}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="mt-1.5 h-9 w-full max-w-md rounded-lg border border-stone-200 bg-white px-3 text-sm text-zinc-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                  className="mt-1.5 h-9 w-full max-w-md rounded-lg border border-stone-200 bg-white px-3 text-sm text-zinc-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:bg-stone-50"
                 />
               </div>
 
@@ -283,11 +495,20 @@ export function ProjectSettingsPage({
                 <input
                   id="project-repo-url"
                   type="url"
+                  disabled={generalBusy || hasDocuments}
                   value={repoUrl}
                   onChange={(e) => setRepoUrl(e.target.value)}
                   placeholder="https://github.com/org/repo"
-                  className="mt-1.5 h-9 w-full max-w-lg rounded-lg border border-stone-200 bg-white px-3 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                  className="mt-1.5 h-9 w-full max-w-lg rounded-lg border border-stone-200 bg-white px-3 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:cursor-not-allowed disabled:bg-stone-50 disabled:text-zinc-500"
                 />
+                {hasDocuments && (
+                  <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-zinc-500">
+                    <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                    <span>
+                      Repository URL cannot be attached or changed once documents exist in this project.
+                    </span>
+                  </p>
+                )}
               </div>
 
               <div>
@@ -300,9 +521,10 @@ export function ProjectSettingsPage({
                 <input
                   id="project-default-branch"
                   type="text"
+                  disabled={generalBusy}
                   value={defaultBranch}
                   onChange={(e) => setDefaultBranch(e.target.value)}
-                  className="mt-1.5 h-9 w-full max-w-xs rounded-lg border border-stone-200 bg-white px-3 font-mono text-xs text-zinc-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                  className="mt-1.5 h-9 w-full max-w-xs rounded-lg border border-stone-200 bg-white px-3 font-mono text-xs text-zinc-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:bg-stone-50"
                 />
               </div>
 
@@ -311,7 +533,7 @@ export function ProjectSettingsPage({
                   type="submit"
                   variant="primary"
                   size="sm"
-                  loading={updateProjectMutation.isPending}
+                  loading={generalBusy}
                 >
                   Save changes
                 </Button>
@@ -539,6 +761,57 @@ export function ProjectSettingsPage({
           </section>
         )}
       </div>
+
+      {/* Repo docs confirmation modal when attaching a repo with existing Markdown */}
+      <Modal
+        open={Boolean(inspection && pendingAttachPayload)}
+        title="Existing documentation found"
+        description="Choose whether to generate fresh AI documentation or import the repository's Markdown files."
+        onClose={() => {
+          if (!isFinalizingAttach) {
+            setInspection(null);
+            setPendingAttachPayload(null);
+            setAttachModalError(null);
+          }
+        }}
+      >
+        {inspection && pendingAttachPayload && (
+          <RepoDocsConfirmStep
+            inspection={inspection}
+            actionPrefix="Attach"
+            generateDocs={generateDocsChecked}
+            onGenerateDocsChange={setGenerateDocsChecked}
+            isSubmitting={isFinalizingAttach}
+            error={attachModalError}
+            onBack={() => {
+              if (!isFinalizingAttach) {
+                setInspection(null);
+                setPendingAttachPayload(null);
+                setAttachModalError(null);
+              }
+            }}
+            onConfirm={() => {
+              void finalizeAttachRepo(
+                pendingAttachPayload,
+                generateDocsChecked ? "generate" : "import",
+              );
+            }}
+          />
+        )}
+      </Modal>
+
+      {/* Link GitHub modal when owner attaches a repo without GitHub linked */}
+      {linkModalIntent && linkModalIntent.kind === "attach_repo" && (
+        <LinkGitHubModal
+          open
+          projectName={linkModalIntent.name}
+          repoUrl={linkModalIntent.github_repo_url}
+          defaultBranch={linkModalIntent.default_branch}
+          nextPath={`/projects/${project.id}/settings`}
+          intent={linkModalIntent}
+          onClose={() => setLinkModalIntent(null)}
+        />
+      )}
 
       {/* Remove collaborator modal */}
       <Modal

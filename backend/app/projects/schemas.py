@@ -109,3 +109,40 @@ class CollaboratorRoleUpdate(BaseModel):
 
 class OwnershipTransferRequest(BaseModel):
     new_owner_id: uuid.UUID
+
+
+class RepoInspectRequest(BaseModel):
+    github_repo_url: str = Field(..., min_length=1, max_length=500)
+    default_branch: str | None = Field(default=None, max_length=100)
+
+    @field_validator("github_repo_url")
+    @classmethod
+    def _check_required_github_url(cls, v: str) -> str:
+        normalized = _validate_and_normalize_github_url(v)
+        if not normalized:
+            raise ValueError(
+                "github_repo_url must look like https://github.com/<owner>/<repo>"
+            )
+        return normalized
+
+    @field_validator("default_branch")
+    @classmethod
+    def _strip_optional_branch(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        stripped = v.strip()
+        return stripped or None
+
+
+class RepoDocFileOut(BaseModel):
+    path: str
+    size: int
+
+
+class RepoInspectOut(BaseModel):
+    repo_url: str
+    default_branch: str
+    commit_sha: str
+    has_existing_docs: bool
+    doc_files: list[RepoDocFileOut]
+    total_doc_files: int

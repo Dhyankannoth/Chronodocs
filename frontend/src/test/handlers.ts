@@ -20,6 +20,23 @@ export const defaultHandlers = [
   http.post(`${API_URL}/auth/logout`, () => new HttpResponse(null, { status: 204 })),
 
   http.get(`${API_URL}/projects`, () => HttpResponse.json([TEST_PROJECT_LIST_ITEM])),
+  http.post(`${API_URL}/projects/inspect-repo`, async ({ request }) => {
+    const body = (await request.json()) as {
+      github_repo_url: string;
+      default_branch?: string | null;
+    };
+    return HttpResponse.json({
+      repo_url: body.github_repo_url,
+      default_branch: body.default_branch || "main",
+      commit_sha: "abc123def4567890abc123def4567890abc123de",
+      has_existing_docs: false,
+      doc_files: [],
+      total_doc_files: 0,
+    });
+  }),
+  http.post(`${API_URL}/projects/:projectId/documents/import-from-github`, () =>
+    HttpResponse.json([TEST_DOC_WITH_SECTIONS], { status: 201 }),
+  ),
   http.post(`${API_URL}/projects`, async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>;
     return HttpResponse.json(

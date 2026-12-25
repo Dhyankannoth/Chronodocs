@@ -69,6 +69,22 @@
               "type": "string",
               "title": "Provider"
             }
+          },
+          {
+            "name": "next",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Next"
+            }
           }
         ],
         "responses": {
@@ -237,6 +253,47 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/inspect-repo": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Post Inspect Repo",
+        "operationId": "post_inspect_repo_projects_inspect_repo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepoInspectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoInspectOut"
                 }
               }
             }
@@ -727,6 +784,53 @@
                     "$ref": "#/components/schemas/DocumentWithSectionsOut"
                   },
                   "title": "Response Post Import Documents Projects  Project Id  Documents Import Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/documents/import-from-github": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Post Import Documents From Github",
+        "operationId": "post_import_documents_from_github_projects__project_id__documents_import_from_github_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentWithSectionsOut"
+                  },
+                  "title": "Response Post Import Documents From Github Projects  Project Id  Documents Import From Github Post"
                 }
               }
             }
@@ -2569,6 +2673,92 @@
           "project_id"
         ],
         "title": "ReindexAcceptedOut"
+      },
+      "RepoDocFileOut": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "size"
+        ],
+        "title": "RepoDocFileOut"
+      },
+      "RepoInspectOut": {
+        "properties": {
+          "repo_url": {
+            "type": "string",
+            "title": "Repo Url"
+          },
+          "default_branch": {
+            "type": "string",
+            "title": "Default Branch"
+          },
+          "commit_sha": {
+            "type": "string",
+            "title": "Commit Sha"
+          },
+          "has_existing_docs": {
+            "type": "boolean",
+            "title": "Has Existing Docs"
+          },
+          "doc_files": {
+            "items": {
+              "$ref": "#/components/schemas/RepoDocFileOut"
+            },
+            "type": "array",
+            "title": "Doc Files"
+          },
+          "total_doc_files": {
+            "type": "integer",
+            "title": "Total Doc Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "repo_url",
+          "default_branch",
+          "commit_sha",
+          "has_existing_docs",
+          "doc_files",
+          "total_doc_files"
+        ],
+        "title": "RepoInspectOut"
+      },
+      "RepoInspectRequest": {
+        "properties": {
+          "github_repo_url": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Github Repo Url"
+          },
+          "default_branch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Branch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "github_repo_url"
+        ],
+        "title": "RepoInspectRequest"
       },
       "RevisionOut": {
         "properties": {

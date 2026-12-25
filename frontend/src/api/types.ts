@@ -9,6 +9,9 @@ export type ProjectOut = Schemas["ProjectOut"];
 export type ProjectCreate = Schemas["ProjectCreate"];
 export type ProjectUpdate = Schemas["ProjectUpdate"];
 export type ProjectRole = ProjectOut["role"];
+export type RepoInspectRequest = Schemas["RepoInspectRequest"];
+export type RepoDocFileOut = Schemas["RepoDocFileOut"];
+export type RepoInspectOut = Schemas["RepoInspectOut"];
 
 export type CollaboratorOut = Schemas["CollaboratorOut"];
 export type CollaboratorRoleUpdate = Schemas["CollaboratorRoleUpdate"];

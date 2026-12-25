@@ -70,13 +70,13 @@ test.describe("Auth, Account Settings, Projects, and Webhooks", () => {
       page.getByRole("alert").getByText("You have reached the limit of 2 active projects."),
     ).toBeVisible();
 
-    // Retry create now succeeds and navigates into the new project's docs
+    // Retry create with GitHub repo URL inspects repo (no docs) and auto-starts generation -> /jobs
     await page.getByLabel("Project name").fill("Nova Service");
     await page
       .getByLabel(/GitHub repository URL/i)
       .fill("https://github.com/maya/nova-service");
-    await page.getByRole("button", { name: "Create project" }).click();
-    await expect(page).toHaveURL(/\/projects\/proj-\d+\/docs$/);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/projects\/proj-\d+\/jobs$/);
 
     // Return to /projects and verify 2 / 2 cap UI disables creation
     await page.goto("/projects");

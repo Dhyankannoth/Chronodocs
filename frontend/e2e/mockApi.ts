@@ -46,6 +46,8 @@ export interface MockApiOptions {
   tokenBalance?: number;
   linkedProviders?: string[];
   githubRepoUrl?: string | null;
+  hasExistingRepoDocs?: boolean;
+  repoDocFiles?: Array<{ path: string; content: string }>;
 }
 
 interface MockInternalState {
@@ -60,6 +62,7 @@ interface MockInternalState {
   jobLastTransitionAt: Record<string, number>;
   seq: number;
   webhookCounter: number;
+  repoDocFiles: Array<{ path: string; content: string }>;
   // Fault injections (one-shot unless specified)
   nextSectionConflict: Partial<ConflictDetail> | null;
   nextApproveConflict: Partial<ConflictDetail> | null;
@@ -476,6 +479,14 @@ export async function setupMockApi(
     jobLastTransitionAt: {},
     seq: 1,
     webhookCounter: 0,
+    repoDocFiles:
+      options.repoDocFiles ??
+      (options.hasExistingRepoDocs
+        ? [
+            { path: "README.md", content: "# Overview\n\nExisting README content." },
+            { path: "docs/api.md", content: "# API\n\nExisting API documentation." },
+          ]
+        : []),
     nextSectionConflict: null,
     nextApproveConflict: null,
     nextLowTokens: null,
@@ -586,6 +597,34 @@ export async function setupMockApi(
       return;
     }
 
+    // Inspect repo for existing Markdown docs
+    if (pathname === "/projects/inspect-repo" && method === "POST") {
+      if (!state.user.linked_providers.includes("github")) {
+        await fulfillJson(route, 400, {
+          detail:
+            "The project owner must link a GitHub account before attaching or generating from a repository",
+        });
+        return;
+      }
+      const body = (await req.postDataJSON()) as {
+        github_repo_url: string;
+        default_branch?: string | null;
+      };
+      const docFiles = state.repoDocFiles.map((f) => ({
+        path: f.path,
+        size: Buffer.byteLength(f.content, "utf-8"),
+      }));
+      await fulfillJson(route, 200, {
+        repo_url: body.github_repo_url,
+        default_branch: body.default_branch || "main",
+        commit_sha: "abc123def4567890abc123def4567890abc123de",
+        has_existing_docs: docFiles.length > 0,
+        doc_files: docFiles,
+        total_doc_files: docFiles.length,
+      });
+      return;
+    }
+
     // Projects list & create
     if (pathname === "/projects" && method === "GET") {
       const list: ProjectListItem[] = state.projects.map(
@@ -666,6 +705,17 @@ export async function setupMockApi(
       }
       if (method === "PATCH") {
         const body = req.postDataJSON() as Partial<ProjectOut>;
+        if (
+          body.github_repo_url !== undefined &&
+          body.github_repo_url !== project.github_repo_url &&
+          (state.docsByProject[projectId]?.length ?? 0) > 0
+        ) {
+          await fulfillJson(route, 409, {
+            detail:
+              "Cannot attach or change the GitHub repository once a project already has documents.",
+          });
+          return;
+        }
         if (body.name !== undefined) project.name = body.name;
         if (body.github_repo_url !== undefined)
           project.github_repo_url = body.github_repo_url;
@@ -790,6 +840,49 @@ export async function setupMockApi(
         await fulfillJson(route, 201, out);
         return;
       }
+    }
+
+    // Import existing repo Markdown docs from GitHub
+    if (subPath === "/documents/import-from-github" && method === "POST") {
+      const existing = state.docsByProject[projectId] ?? [];
+      if (existing.length > 0) {
+        await fulfillJson(route, 409, { detail: "Project already has documents." });
+        return;
+      }
+      const imported: DocumentWithSectionsOut[] = state.repoDocFiles.map((f, idx) => {
+        const docId = `gh-doc-${state.seq++}`;
+        const secId = `gh-sec-${state.seq++}`;
+        const stem = f.path.replace(/\.(md|markdown)$/i, "");
+        const slug = slugify(stem.replace(/\//g, "-"));
+        const title = stem
+          .split("/")
+          .map((p) => (p.toLowerCase() === "readme" ? "README" : p))
+          .join(" / ");
+        const sec: SectionOut = {
+          id: secId,
+          document_id: docId,
+          project_id: projectId,
+          heading: title,
+          heading_level: 1,
+          position: idx,
+          content: f.content,
+          sync_mode: "auto",
+          version: 1,
+          updated_at: new Date().toISOString(),
+        };
+        return {
+          id: docId,
+          project_id: projectId,
+          title,
+          slug,
+          created_at: new Date().toISOString(),
+          sections: [sec],
+        };
+      });
+      state.docsByProject[projectId] = imported;
+      project.last_synced_commit_sha = "abc123def4567890abc123def4567890abc123de";
+      await fulfillJson(route, 201, imported);
+      return;
     }
 
     // Import Markdown

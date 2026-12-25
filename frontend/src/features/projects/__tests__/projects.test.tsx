@@ -185,9 +185,8 @@ describe("ProjectSettingsPage", () => {
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
     expect(await screen.findByText(/project settings saved/i)).toBeInTheDocument();
-    expect(patchedBody).toMatchObject({
+    expect(patchedBody).toEqual({
       name: "Atlas API v2",
-      github_repo_url: TEST_PROJECT.github_repo_url,
       default_branch: TEST_PROJECT.default_branch,
     });
   });

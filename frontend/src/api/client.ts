@@ -18,6 +18,8 @@ import type {
   ProjectOut,
   ProjectUpdate,
   ReindexAcceptedOut,
+  RepoInspectOut,
+  RepoInspectRequest,
   RevisionOut,
   SearchHitOut,
   SectionCreate,
@@ -126,13 +128,27 @@ export function getOAuthLoginUrl(provider: OAuthProviderName): string {
   return `${API_URL}/auth/${provider}/login`;
 }
 
-export function getOAuthLinkUrl(provider: OAuthProviderName): string {
-  return `${API_URL}/auth/${provider}/link`;
+export function getOAuthLinkUrl(
+  provider: OAuthProviderName,
+  nextPath?: string,
+): string {
+  const base = `${API_URL}/auth/${provider}/link`;
+  if (!nextPath) return base;
+  return `${base}?next=${encodeURIComponent(nextPath)}`;
 }
 
 // Projects
 export function listProjects(): Promise<ProjectListItem[]> {
   return request<ProjectListItem[]>("/projects");
+}
+
+export function inspectRepo(
+  payload: RepoInspectRequest,
+): Promise<RepoInspectOut> {
+  return request<RepoInspectOut>("/projects/inspect-repo", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export function createProject(payload: ProjectCreate): Promise<ProjectOut> {
@@ -231,6 +247,17 @@ export function importDocuments(
     {
       method: "POST",
       body: formData,
+    },
+  );
+}
+
+export function importDocumentsFromGitHub(
+  projectId: string,
+): Promise<DocumentWithSectionsOut[]> {
+  return request<DocumentWithSectionsOut[]>(
+    `/projects/${projectId}/documents/import-from-github`,
+    {
+      method: "POST",
     },
   );
 }

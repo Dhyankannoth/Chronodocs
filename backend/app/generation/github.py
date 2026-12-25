@@ -17,9 +17,51 @@ from app.db.models import OAuthAccount, ProjectCollaborator
 GITHUB_API_BASE = "https://api.github.com"
 MAX_BLOB_BYTES = 100 * 1024  # 100 KB per file
 MAX_REPO_MAP_CHARS = 8000
+MAX_REPO_DOC_IMPORT_FILES = 20
+MAX_REPO_DOC_BYTES = 2 * 1024 * 1024  # 2 MB per markdown doc
 
 _GITHUB_URL_RE = re.compile(
     r"^https://github\.com/(?P<owner>[A-Za-z0-9_.-]+)/(?P<repo>[A-Za-z0-9_.-]+)/?$"
+)
+
+_DOC_IGNORED_DIRS = frozenset(
+    {
+        ".git",
+        ".github",
+        ".venv",
+        "venv",
+        "env",
+        "node_modules",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        "dist",
+        "build",
+        ".next",
+        "out",
+        "coverage",
+        "target",
+        "vendor",
+        ".idea",
+        ".vscode",
+    }
+)
+
+_DOC_IGNORED_FILENAMES = frozenset(
+    {
+        "license.md",
+        "changelog.md",
+        "changes.md",
+        "history.md",
+        "code_of_conduct.md",
+        "contributing.md",
+        "security.md",
+        "pull_request_template.md",
+        "issue_template.md",
+        "support.md",
+        "authors.md",
+    }
 )
 
 _IGNORED_DIRS = frozenset(
@@ -182,8 +224,12 @@ class GitHubClientProtocol(Protocol):
         self, owner: str, repo: str, branch: str
     ) -> PinnedTree: ...
 
+    async def fetch_repo_doc_tree(
+        self, owner: str, repo: str, branch: str
+    ) -> PinnedTree: ...
+
     async def fetch_blob_text(
-        self, owner: str, repo: str, blob_sha: str
+        self, owner: str, repo: str, blob_sha: str, *, max_bytes: int = MAX_BLOB_BYTES
     ) -> str: ...
 
     async def fetch_compare_diff(
@@ -243,6 +289,53 @@ def should_include_repo_path(
     if filename.endswith(_IGNORED_SUFFIXES):
         return False
     return True
+
+
+def is_repo_doc_markdown_path(
+    path: str,
+    *,
+    size: int | None = None,
+    max_bytes: int = MAX_REPO_DOC_BYTES,
+) -> bool:
+    if not path:
+        return False
+    if size is not None and size > max_bytes:
+        return False
+
+    normalized = path.replace("\\", "/").lstrip("/")
+    if not normalized:
+        return False
+    parts = [part for part in normalized.split("/") if part]
+    if any(part == ".." for part in parts):
+        return False
+
+    lower_parts = [part.lower() for part in parts]
+    for segment in lower_parts[:-1]:
+        if segment in _DOC_IGNORED_DIRS:
+            return False
+
+    filename = lower_parts[-1]
+    if not filename.endswith((".md", ".markdown")):
+        return False
+    if filename in _DOC_IGNORED_FILENAMES:
+        return False
+    return True
+
+
+def prioritize_repo_doc_entries(
+    entries: Sequence[TreeEntry],
+    *,
+    limit: int = MAX_REPO_DOC_IMPORT_FILES,
+) -> list[TreeEntry]:
+    def _rank(entry: TreeEntry) -> tuple[int, str]:
+        lower = entry.path.replace("\\", "/").lstrip("/").lower()
+        if lower in {"readme.md", "readme.markdown"}:
+            return (0, lower)
+        if lower.startswith(("docs/", "documentation/")):
+            return (1, lower)
+        return (2, lower)
+
+    return sorted(entries, key=_rank)[:limit]
 
 
 def build_repo_map(
@@ -366,12 +459,12 @@ class GitHubRepoClient:
             )
         return data
 
-    async def fetch_pinned_tree(
+    async def _fetch_raw_tree(
         self,
         owner: str,
         repo: str,
         branch: str,
-    ) -> PinnedTree:
+    ) -> tuple[str, list[dict[str, Any]], bool]:
         safe_owner = quote(owner, safe="")
         safe_repo = quote(repo, safe="")
         safe_branch = quote(branch, safe="/")
@@ -390,6 +483,16 @@ class GitHubRepoClient:
         if not isinstance(raw_tree, list):
             raise GitHubUpstreamError("GitHub tree response did not include a tree list")
 
+        return commit_sha, raw_tree, bool(tree_data.get("truncated", False))
+
+    async def fetch_pinned_tree(
+        self,
+        owner: str,
+        repo: str,
+        branch: str,
+    ) -> PinnedTree:
+        commit_sha, raw_tree, truncated = await self._fetch_raw_tree(owner, repo, branch)
+
         entries: list[TreeEntry] = []
         for item in raw_tree:
             if not isinstance(item, dict) or item.get("type") != "blob":
@@ -405,7 +508,33 @@ class GitHubRepoClient:
         return PinnedTree(
             commit_sha=commit_sha,
             entries=entries,
-            truncated=bool(tree_data.get("truncated", False)),
+            truncated=truncated,
+        )
+
+    async def fetch_repo_doc_tree(
+        self,
+        owner: str,
+        repo: str,
+        branch: str,
+    ) -> PinnedTree:
+        commit_sha, raw_tree, truncated = await self._fetch_raw_tree(owner, repo, branch)
+
+        entries: list[TreeEntry] = []
+        for item in raw_tree:
+            if not isinstance(item, dict) or item.get("type") != "blob":
+                continue
+            path = item.get("path")
+            sha = item.get("sha")
+            size = int(item.get("size") or 0)
+            if not isinstance(path, str) or not isinstance(sha, str):
+                continue
+            if is_repo_doc_markdown_path(path, size=size):
+                entries.append(TreeEntry(path=path, sha=sha, size=size))
+
+        return PinnedTree(
+            commit_sha=commit_sha,
+            entries=prioritize_repo_doc_entries(entries),
+            truncated=truncated,
         )
 
     async def fetch_blob_text(
