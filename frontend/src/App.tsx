@@ -1,123 +1,118 @@
-import { useEffect, useState } from "react";
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useOutletContext } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ProjectOut } from "./api/types";
+import { AuthProvider, useAuth } from "./auth/AuthContext";
+import { GlobalShell, ProjectShell } from "./components/AppShell";
+import { AlertBanner, Spinner } from "./components/ui";
+import { AccountSettingsPage, LoginPage } from "./features/auth";
+import { DocumentsWorkspace } from "./features/documents";
+import {
+  GenerateDocsButton,
+  JobsPage,
+  RegenerateSectionButton,
+} from "./features/generation";
+import { ProjectSettingsPage, ProjectsPage } from "./features/projects";
+import { ReindexCard, SearchModal } from "./features/search";
+import { PendingUpdatesPage } from "./features/updates";
+import { WebhookSettingsPanel } from "./features/webhooks";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 15_000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
 
-interface UserProfile {
-  id: string;
-  email: string;
-  name: string;
-  token_balance: number;
-  linked_providers: string[];
+function RequireAuth() {
+  const { user, isLoading, error } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-stone-100">
+        <Spinner label="Checking session" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-stone-100 p-6">
+        <div className="w-full max-w-md">
+          <AlertBanner tone="error" title="Could not reach Chronodoc API">
+            {error.message}
+          </AlertBanner>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <Outlet />;
+}
+
+function DocumentsRoute() {
+  return (
+    <DocumentsWorkspace
+      generateBanner={(project: ProjectOut) => <GenerateDocsButton project={project} />}
+      regenerateButton={(project: ProjectOut, section) => (
+        <RegenerateSectionButton project={project} section={section} />
+      )}
+    />
+  );
+}
+
+function ProjectSettingsRoute() {
+  const { project } = useOutletContext<{ project: ProjectOut }>();
+  return (
+    <ProjectSettingsPage
+      webhookPanel={(p: ProjectOut) => <WebhookSettingsPanel project={p ?? project} />}
+      reindexPanel={(p: ProjectOut) => <ReindexCard project={p ?? project} />}
+    />
+  );
 }
 
 export default function App() {
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const linked = params.get("linked");
-    if (linked) {
-      setNotice(`Connected ${linked} account.`);
-      window.history.replaceState({}, "", window.location.pathname);
-    }
-
-    fetch(`${API_URL}/auth/me`, { credentials: "include" })
-      .then(async (res) => {
-        if (res.status === 401) {
-          setUser(null);
-          return;
-        }
-        if (!res.ok) {
-          throw new Error(`Failed to load session (${res.status})`);
-        }
-        const data: UserProfile = await res.json();
-        setUser(data);
-      })
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : "Could not reach backend.");
-      })
-      .finally(() => setLoading(false));
-  }, []);
-
-  async function handleLogout() {
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await fetch(`${API_URL}/auth/logout`, {
-        method: "POST",
-        credentials: "include",
-      });
-      if (!res.ok && res.status !== 204) {
-        throw new Error(`Logout failed (${res.status})`);
-      }
-      setUser(null);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Logout failed.");
-    }
-  }
-
   return (
-    <main className="page">
-      <div className="card">
-        <div className="brand">Chronodoc</div>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
 
-        {notice && <p className="notice">{notice}</p>}
-        {error && <p className="error">{error}</p>}
+            <Route element={<RequireAuth />}>
+              <Route element={<GlobalShell />}>
+                <Route path="/" element={<Navigate to="/projects" replace />} />
+                <Route path="/projects" element={<ProjectsPage />} />
+                <Route path="/settings" element={<AccountSettingsPage />} />
+              </Route>
 
-        {loading ? (
-          <p className="muted">Checking session...</p>
-        ) : user ? (
-          <section className="profile">
-            <h1>Signed in as {user.name}</h1>
-            <dl className="details">
-              <div>
-                <dt>Email</dt>
-                <dd>{user.email}</dd>
-              </div>
-              <div>
-                <dt>Token balance</dt>
-                <dd>{user.token_balance.toLocaleString()}</dd>
-              </div>
-              <div>
-                <dt>Linked providers</dt>
-                <dd>{user.linked_providers.join(", ") || "none"}</dd>
-              </div>
-            </dl>
+              <Route
+                path="/projects/:projectId"
+                element={
+                  <ProjectShell
+                    searchModal={(props) => <SearchModal {...props} />}
+                  />
+                }
+              >
+                <Route index element={<Navigate to="docs" replace />} />
+                <Route path="docs" element={<DocumentsRoute />} />
+                <Route path="docs/:docId" element={<DocumentsRoute />} />
+                <Route path="updates" element={<PendingUpdatesPage />} />
+                <Route path="jobs" element={<JobsPage />} />
+                <Route path="settings" element={<ProjectSettingsRoute />} />
+              </Route>
+            </Route>
 
-            <div className="actions">
-              {!user.linked_providers.includes("github") && (
-                <a className="btn btn-secondary" href={`${API_URL}/auth/github/link`}>
-                  Connect GitHub
-                </a>
-              )}
-              {!user.linked_providers.includes("google") && (
-                <a className="btn btn-secondary" href={`${API_URL}/auth/google/link`}>
-                  Connect Google
-                </a>
-              )}
-              <button className="btn btn-danger" type="button" onClick={handleLogout}>
-                Log out
-              </button>
-            </div>
-          </section>
-        ) : (
-          <section className="login">
-            <h1>Sign in</h1>
-            <p className="muted">Test GitHub OAuth2 and Google OIDC login against the FastAPI backend.</p>
-            <div className="actions">
-              <a className="btn btn-github" href={`${API_URL}/auth/github/login`}>
-                Continue with GitHub
-              </a>
-              <a className="btn btn-google" href={`${API_URL}/auth/google/login`}>
-                Continue with Google
-              </a>
-            </div>
-          </section>
-        )}
-      </div>
-    </main>
+            <Route path="*" element={<Navigate to="/projects" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }
