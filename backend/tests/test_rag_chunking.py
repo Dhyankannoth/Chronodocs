@@ -128,6 +128,8 @@ def test_chunk_invariants_across_real_chronodoc_docs():
     md = MarkdownIt("commonmark").enable("table")
     doc_paths = sorted(
         list((REPO_ROOT / "docs" / "ADR").glob("*"))
+        + list((REPO_ROOT / "docs" / "tests").glob("*.md"))
+        + [REPO_ROOT / "docs" / "requirements.md"]
         + list((REPO_ROOT / "docs" / "Learnings").rglob("*.md"))
     )
     doc_paths = [p for p in doc_paths if p.is_file()]
