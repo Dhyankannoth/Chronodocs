@@ -47,7 +47,7 @@ async def login_or_signup_oauth(
     info: OAuthUserInfo,
     cipher: TokenCipher,
     ttl_days: int = 7,
-    initial_token_balance: int = 10000,
+    initial_token_balance: int = 50000,
 ) -> tuple[User, str]:
     normalized_email = info.email.strip().lower()
     encrypted_access = cipher.encrypt(info.access_token)

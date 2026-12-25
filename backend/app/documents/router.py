@@ -1,7 +1,7 @@
 import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Response, UploadFile, status
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.session import get_db
 from app.documents.markdown import (
@@ -53,6 +53,9 @@ from app.documents.service import (
     update_section,
 )
 from app.projects.dependencies import ProjectAccess, require_project_role
+from app.rag.dependencies import get_embedding_provider, get_indexing_session_factory
+from app.rag.embeddings import EmbeddingProvider
+from app.rag.indexing import reindex_section, reindex_sections_batch
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["documents"])
 
@@ -122,9 +125,12 @@ async def post_document(
     status_code=status.HTTP_201_CREATED,
 )
 async def post_import_documents(
+    background_tasks: BackgroundTasks,
     files: list[UploadFile] = File(...),
     access: ProjectAccess = Depends(require_project_role("editor")),
     db: AsyncSession = Depends(get_db),
+    provider: EmbeddingProvider = Depends(get_embedding_provider),
+    session_factory: async_sessionmaker[AsyncSession] = Depends(get_indexing_session_factory),
 ) -> list[DocumentWithSectionsOut]:
     if not files:
         raise HTTPException(
@@ -174,6 +180,19 @@ async def post_import_documents(
     finally:
         for upload in files:
             await upload.close()
+
+    targets = [
+        (sec.id, access.project.id, sec.version)
+        for doc_out in imported
+        for sec in doc_out.sections
+    ]
+    if targets:
+        background_tasks.add_task(
+            reindex_sections_batch,
+            session_factory,
+            targets=targets,
+            provider=provider,
+        )
 
     return imported
 
@@ -243,8 +262,11 @@ async def remove_document(
 async def post_section(
     doc_id: uuid.UUID,
     payload: SectionCreate,
+    background_tasks: BackgroundTasks,
     access: ProjectAccess = Depends(require_project_role("editor")),
     db: AsyncSession = Depends(get_db),
+    provider: EmbeddingProvider = Depends(get_embedding_provider),
+    session_factory: async_sessionmaker[AsyncSession] = Depends(get_indexing_session_factory),
 ) -> SectionOut:
     try:
         sec = await create_section(
@@ -261,6 +283,14 @@ async def post_section(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
+    background_tasks.add_task(
+        reindex_section,
+        session_factory,
+        section_id=sec.id,
+        project_id=access.project.id,
+        expected_version=sec.version,
+        provider=provider,
+    )
     return SectionOut.model_validate(sec)
 
 
@@ -268,8 +298,11 @@ async def post_section(
 async def patch_section(
     section_id: uuid.UUID,
     payload: SectionUpdate,
+    background_tasks: BackgroundTasks,
     access: ProjectAccess = Depends(require_project_role("editor")),
     db: AsyncSession = Depends(get_db),
+    provider: EmbeddingProvider = Depends(get_embedding_provider),
+    session_factory: async_sessionmaker[AsyncSession] = Depends(get_indexing_session_factory),
 ) -> SectionOut:
     try:
         sec = await update_section(
@@ -296,6 +329,15 @@ async def patch_section(
                 "current_content": exc.current_content,
             },
         ) from exc
+    if payload.content is not None:
+        background_tasks.add_task(
+            reindex_section,
+            session_factory,
+            section_id=sec.id,
+            project_id=access.project.id,
+            expected_version=sec.version,
+            provider=provider,
+        )
     return SectionOut.model_validate(sec)
 
 
@@ -340,8 +382,11 @@ async def get_revisions(
 async def post_restore_revision(
     section_id: uuid.UUID,
     revision_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
     access: ProjectAccess = Depends(require_project_role("editor")),
     db: AsyncSession = Depends(get_db),
+    provider: EmbeddingProvider = Depends(get_embedding_provider),
+    session_factory: async_sessionmaker[AsyncSession] = Depends(get_indexing_session_factory),
 ) -> SectionOut:
     try:
         sec = await restore_section_revision(
@@ -358,6 +403,14 @@ async def post_restore_revision(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
+    background_tasks.add_task(
+        reindex_section,
+        session_factory,
+        section_id=sec.id,
+        project_id=access.project.id,
+        expected_version=sec.version,
+        provider=provider,
+    )
     return SectionOut.model_validate(sec)
 
 
@@ -376,9 +429,12 @@ async def get_pending_updates(
 )
 async def post_approve_pending_update(
     update_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
     force: bool = Query(default=False),
     access: ProjectAccess = Depends(require_project_role("editor")),
     db: AsyncSession = Depends(get_db),
+    provider: EmbeddingProvider = Depends(get_embedding_provider),
+    session_factory: async_sessionmaker[AsyncSession] = Depends(get_indexing_session_factory),
 ) -> PendingUpdateOut:
     try:
         await approve_pending_update(
@@ -412,6 +468,14 @@ async def post_approve_pending_update(
                 "current_content": exc.current_content,
             },
         ) from exc
+    background_tasks.add_task(
+        reindex_section,
+        session_factory,
+        section_id=out.section_id,
+        project_id=access.project.id,
+        expected_version=out.current_version,
+        provider=provider,
+    )
     return out
 
 

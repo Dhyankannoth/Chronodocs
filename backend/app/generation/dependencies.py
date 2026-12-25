@@ -1,0 +1,69 @@
+from collections.abc import Callable
+from functools import lru_cache
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.auth.dependencies import get_token_cipher
+from app.config import settings
+from app.db.session import AsyncSessionLocal
+from app.generation.github import (
+    GitHubClientProtocol,
+    GitHubRepoClient,
+    verify_project_owner_repo,
+)
+from app.generation.llm import FakeLLMProvider, GeminiLLMProvider, LLMProvider
+
+__all__ = [
+    "get_generation_session_factory",
+    "get_github_client_factory",
+    "get_llm_provider",
+    "get_repo_ownership_verifier",
+    "get_token_cipher",
+]
+
+
+def _default_github_client_factory(access_token: str) -> GitHubClientProtocol:
+    return GitHubRepoClient(access_token=access_token)
+
+
+def get_github_client_factory() -> Callable[[str], GitHubClientProtocol]:
+    return _default_github_client_factory
+
+
+def get_repo_ownership_verifier():
+    return verify_project_owner_repo
+
+
+@lru_cache(maxsize=8)
+def _build_llm_provider(
+    provider_name: str,
+    api_key: str,
+    model: str,
+    timeout_seconds: float,
+    max_retries: int,
+) -> LLMProvider:
+    normalized = provider_name.strip().lower()
+    if normalized == "fake":
+        return FakeLLMProvider(model_name=model)
+    if normalized == "gemini":
+        return GeminiLLMProvider(
+            api_key=api_key,
+            model=model,
+            timeout_seconds=timeout_seconds,
+            max_retries=max_retries,
+        )
+    raise ValueError(f"Unsupported LLM_PROVIDER: {provider_name!r}")
+
+
+def get_llm_provider() -> LLMProvider:
+    return _build_llm_provider(
+        settings.llm_provider,
+        settings.gemini_api_key,
+        settings.gemini_model,
+        settings.llm_timeout_seconds,
+        settings.llm_max_retries,
+    )
+
+
+def get_generation_session_factory() -> async_sessionmaker[AsyncSession]:
+    return AsyncSessionLocal

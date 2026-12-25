@@ -15,12 +15,33 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     frontend_url: str = "http://localhost:5173"
     backend_url: str = "http://localhost:8000"
-    initial_token_balance: int = 10000
+    initial_token_balance: int = 50000
 
     github_client_id: str = ""
     github_client_secret: str = ""
     google_client_id: str = ""
     google_client_secret: str = ""
+
+    gemini_api_key: str = ""
+    llm_provider: str = "gemini"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    llm_timeout_seconds: float = 60.0
+    llm_max_retries: int = 2
+    full_gen_max_token_cap: int = 25000
+    section_regen_max_token_cap: int = 4000
+    stale_job_timeout_seconds: int = 900
+
+    webhook_sync_max_token_cap: int = 6000
+    webhook_max_sections_per_push: int = 5
+    webhook_min_cosine_similarity: float = 0.35
+
+    embedding_provider: str = "gemini"
+    embedding_model: str = "gemini-embedding-001"
+    embedding_dimensions: int = 1024
+    embedding_timeout_seconds: float = 15.0
+    embedding_max_retries: int = 2
+    embedding_max_concurrency: int = 2
+    embedding_max_batch_size: int = 32
 
     model_config = SettingsConfigDict(
         env_file=ROOT_DIR / ".env",
