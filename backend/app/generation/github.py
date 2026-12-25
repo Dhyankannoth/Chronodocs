@@ -151,6 +151,20 @@ class PinnedTree:
 
 
 @dataclass(slots=True)
+class DiffFile:
+    path: str
+    status: str = "modified"
+    patch: str | None = None
+
+
+@dataclass(slots=True)
+class CompareDiffResult:
+    status: str
+    files: list[DiffFile]
+    used_fallback: bool = False
+
+
+@dataclass(slots=True)
 class VerifiedOwnerRepo:
     owner_user_id: uuid.UUID
     github_user_id: str
@@ -171,6 +185,16 @@ class GitHubClientProtocol(Protocol):
     async def fetch_blob_text(
         self, owner: str, repo: str, blob_sha: str
     ) -> str: ...
+
+    async def fetch_compare_diff(
+        self,
+        owner: str,
+        repo: str,
+        base_sha: str | None,
+        head_sha: str,
+        *,
+        forced: bool = False,
+    ) -> CompareDiffResult: ...
 
 
 def parse_github_repo_url(url: str) -> RepoRef:
@@ -278,7 +302,8 @@ class GitHubRepoClient:
         path: str,
         *,
         params: dict[str, str] | None = None,
-    ) -> dict[str, Any]:
+        allow_404: bool = False,
+    ) -> dict[str, Any] | None:
         url = f"{GITHUB_API_BASE}{path}"
         try:
             async with httpx.AsyncClient(
@@ -305,6 +330,8 @@ class GitHubRepoClient:
             raise GitHubOwnershipError("Access denied to GitHub repository")
 
         if response.status_code == 404:
+            if allow_404:
+                return None
             raise GitHubOwnershipError("GitHub repository or branch was not found or is not accessible")
 
         if response.status_code != 200:
@@ -420,6 +447,75 @@ class GitHubRepoClient:
             return decoded_bytes.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise GitHubUpstreamError("GitHub blob content is not valid UTF-8 text") from exc
+
+    @staticmethod
+    def _parse_diff_files(raw_files: object) -> list[DiffFile]:
+        if not isinstance(raw_files, list):
+            return []
+        files: list[DiffFile] = []
+        for item in raw_files:
+            if not isinstance(item, dict):
+                continue
+            filename = item.get("filename")
+            if not isinstance(filename, str) or not filename:
+                continue
+            status_val = str(item.get("status") or "modified")
+            raw_patch = item.get("patch")
+            patch = raw_patch if isinstance(raw_patch, str) else None
+            files.append(DiffFile(path=filename, status=status_val, patch=patch))
+        return files
+
+    async def _fetch_single_commit_diff(
+        self,
+        owner: str,
+        repo: str,
+        head_sha: str,
+    ) -> CompareDiffResult:
+        safe_owner = quote(owner, safe="")
+        safe_repo = quote(repo, safe="")
+        safe_head = quote(head_sha, safe="")
+        data = await self._get_json(f"/repos/{safe_owner}/{safe_repo}/commits/{safe_head}")
+        assert data is not None
+        return CompareDiffResult(
+            status="ahead",
+            files=self._parse_diff_files(data.get("files")),
+            used_fallback=True,
+        )
+
+    async def fetch_compare_diff(
+        self,
+        owner: str,
+        repo: str,
+        base_sha: str | None,
+        head_sha: str,
+        *,
+        forced: bool = False,
+    ) -> CompareDiffResult:
+        if forced or not base_sha or base_sha == "0" * 40:
+            return await self._fetch_single_commit_diff(owner, repo, head_sha)
+
+        safe_owner = quote(owner, safe="")
+        safe_repo = quote(repo, safe="")
+        safe_base = quote(base_sha, safe="")
+        safe_head = quote(head_sha, safe="")
+        data = await self._get_json(
+            f"/repos/{safe_owner}/{safe_repo}/compare/{safe_base}...{safe_head}",
+            allow_404=True,
+        )
+        if data is None:
+            return await self._fetch_single_commit_diff(owner, repo, head_sha)
+
+        compare_status = str(data.get("status") or "ahead")
+        if compare_status == "diverged":
+            return await self._fetch_single_commit_diff(owner, repo, head_sha)
+        if compare_status in ("behind", "identical"):
+            return CompareDiffResult(status=compare_status, files=[], used_fallback=False)
+
+        return CompareDiffResult(
+            status=compare_status,
+            files=self._parse_diff_files(data.get("files")),
+            used_fallback=False,
+        )
 
 
 async def get_project_owner_id(db: AsyncSession, project_id: uuid.UUID) -> uuid.UUID:

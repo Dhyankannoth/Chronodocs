@@ -87,6 +87,7 @@ async def search_sections(
     limit: int = 5,
     sync_mode: str | None = None,
     min_score: float = 0.0,
+    min_cosine_similarity: float | None = None,
     rrf_k: int = 60,
 ) -> list[SearchHit]:
     cleaned_query = query.strip()
@@ -108,13 +109,14 @@ async def search_sections(
 
     if q_vec is not None:
         await db.execute(text("SET LOCAL hnsw.iterative_scan = strict_order"))
+        distance_expr = SectionChunk.embedding.cosine_distance(q_vec)
         dense_stmt = (
-            select(SectionChunk.section_id)
+            select(SectionChunk.section_id, distance_expr.label("distance"))
             .where(
                 SectionChunk.project_id == project_id,
                 SectionChunk.model_name == provider.model_name,
             )
-            .order_by(SectionChunk.embedding.cosine_distance(q_vec))
+            .order_by(distance_expr)
             .limit(candidate_limit)
         )
         if sync_mode is not None:
@@ -125,7 +127,9 @@ async def search_sections(
             ).where(DocSection.sync_mode == sync_mode)
 
         seen_dense: set[uuid.UUID] = set()
-        for sec_id in (await db.execute(dense_stmt)).scalars():
+        for sec_id, distance in (await db.execute(dense_stmt)).all():
+            if min_cosine_similarity is not None and (1.0 - float(distance)) < min_cosine_similarity:
+                continue
             if sec_id not in seen_dense:
                 seen_dense.add(sec_id)
                 dense_section_ids.append(sec_id)

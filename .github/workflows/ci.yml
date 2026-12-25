@@ -261,6 +261,14 @@ jobs:
                   "Leftover token_usage_logs rows after test run",
                   "SELECT COUNT(*) FROM token_usage_logs",
               ),
+              (
+                  "Leftover github_webhook_events rows after test run",
+                  "SELECT COUNT(*) FROM github_webhook_events",
+              ),
+              (
+                  "github_webhook_events rows stuck in processing",
+                  "SELECT COUNT(*) FROM github_webhook_events WHERE status = 'processing'",
+              ),
           ]
 
           failures = []

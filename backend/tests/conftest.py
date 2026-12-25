@@ -24,6 +24,7 @@ from app.generation.llm import FakeLLMProvider
 from app.main import app
 from app.rag.dependencies import get_embedding_provider, get_indexing_session_factory
 from app.rag.embeddings import FakeEmbeddingProvider
+from app.webhooks.dependencies import get_webhook_session_factory
 
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
@@ -40,6 +41,7 @@ async def _default_rag_test_overrides() -> AsyncGenerator[None, None]:
     app.dependency_overrides[get_embedding_provider] = lambda: fake_provider
     app.dependency_overrides[get_indexing_session_factory] = lambda: session_factory
     app.dependency_overrides[get_generation_session_factory] = lambda: session_factory
+    app.dependency_overrides[get_webhook_session_factory] = lambda: session_factory
     app.dependency_overrides[get_llm_provider] = lambda: fake_llm
     app.dependency_overrides[get_token_cipher] = lambda: ephemeral_cipher
     try:
@@ -48,6 +50,7 @@ async def _default_rag_test_overrides() -> AsyncGenerator[None, None]:
         app.dependency_overrides.pop(get_embedding_provider, None)
         app.dependency_overrides.pop(get_indexing_session_factory, None)
         app.dependency_overrides.pop(get_generation_session_factory, None)
+        app.dependency_overrides.pop(get_webhook_session_factory, None)
         app.dependency_overrides.pop(get_llm_provider, None)
         app.dependency_overrides.pop(get_token_cipher, None)
         await engine.dispose()

@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     section_regen_max_token_cap: int = 4000
     stale_job_timeout_seconds: int = 900
 
+    webhook_sync_max_token_cap: int = 6000
+    webhook_max_sections_per_push: int = 5
+    webhook_min_cosine_similarity: float = 0.35
+
     embedding_provider: str = "gemini"
     embedding_model: str = "gemini-embedding-001"
     embedding_dimensions: int = 1024
