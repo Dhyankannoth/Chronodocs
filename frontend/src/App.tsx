@@ -14,6 +14,7 @@ import {
 import { ProjectSettingsPage, ProjectsPage } from "./features/projects";
 import { ReindexCard, SearchModal } from "./features/search";
 import { PendingUpdatesPage } from "./features/updates";
+import { UsageDashboardPage } from "./features/usage";
 import { WebhookSettingsPanel } from "./features/webhooks";
 
 const queryClient = new QueryClient({
@@ -89,6 +90,7 @@ export default function App() {
               <Route element={<GlobalShell />}>
                 <Route path="/" element={<Navigate to="/projects" replace />} />
                 <Route path="/projects" element={<ProjectsPage />} />
+                <Route path="/usage" element={<UsageDashboardPage />} />
                 <Route path="/settings" element={<AccountSettingsPage />} />
               </Route>
 

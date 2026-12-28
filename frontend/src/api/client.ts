@@ -26,6 +26,9 @@ import type {
   SectionOut,
   SectionUpdate,
   SyncMode,
+  UsageActionGroup,
+  UsageActivityPageOut,
+  UsageSummaryOut,
   UserProfile,
   WebhookSecretOut,
 } from "./types";
@@ -445,4 +448,28 @@ export function rotateWebhookSecret(
 
 export function getWebhookEndpointUrl(projectId: string): string {
   return `${API_URL}/webhooks/github/${projectId}`;
+}
+
+// Usage dashboard
+export function getUsageSummary(days = 14): Promise<UsageSummaryOut> {
+  return request<UsageSummaryOut>(`/usage/summary?days=${days}`);
+}
+
+export interface UsageActivityParams {
+  project_id?: string;
+  action?: UsageActionGroup;
+  limit?: number;
+  offset?: number;
+}
+
+export function listUsageActivity(
+  params: UsageActivityParams = {},
+): Promise<UsageActivityPageOut> {
+  const sp = new URLSearchParams();
+  if (params.project_id) sp.set("project_id", params.project_id);
+  if (params.action) sp.set("action", params.action);
+  if (params.limit !== undefined) sp.set("limit", String(params.limit));
+  if (params.offset !== undefined) sp.set("offset", String(params.offset));
+  const qs = sp.toString();
+  return request<UsageActivityPageOut>(`/usage/activity${qs ? `?${qs}` : ""}`);
 }

@@ -316,6 +316,8 @@ async def post_regenerate_section(
         ) from exc
 
     usage = LLMUsage()
+    usage_files: list[str] = []
+    commit_sha: str | None = None
     settled = False
     try:
         # Gather up to 3 related sibling sections via Part 1 hybrid retrieval.
@@ -339,6 +341,7 @@ async def post_regenerate_section(
             verified.repo_ref.repo,
             project.default_branch or verified.default_branch,
         )
+        commit_sha = tree.commit_sha
         files_payload: dict[str, str] = {}
         for entry in tree.entries[:3]:
             try:
@@ -347,6 +350,7 @@ async def post_regenerate_section(
                 )
             except GitHubUpstreamError:
                 continue
+        usage_files = list(files_payload.keys())
 
         gen_result = await llm_provider.regenerate_section_markdown(
             document_title=doc_title,
@@ -370,6 +374,20 @@ async def post_regenerate_section(
         await db.flush()
         update_id = pending.id
 
+        regen_details = {
+            "summary": f'Refreshed section "{sec.heading}" in {doc_title}',
+            "commit_sha": commit_sha,
+            "items": [
+                {
+                    "label": f"{doc_title} / {sec.heading}",
+                    "kind": "section",
+                    "tokens": usage.total_tokens,
+                    "files": usage_files,
+                }
+            ]
+            if usage.total_tokens > 0
+            else [],
+        }
         await settle_direct_tokens(
             db,
             user_id=access.user.id,
@@ -381,6 +399,7 @@ async def post_regenerate_section(
             actual_total_tokens=usage.total_tokens,
             model_name=llm_provider.model_name,
             action="section_regen",
+            details=regen_details,
         )
         out = await get_pending_update_out(db, project.id, update_id)
         await db.commit()
@@ -398,6 +417,20 @@ async def post_regenerate_section(
     finally:
         if not settled:
             try:
+                fallback_details = {
+                    "summary": f'Section refresh attempt for "{sec.heading}" in {doc_title}',
+                    "commit_sha": commit_sha,
+                    "items": [
+                        {
+                            "label": f"{doc_title} / {sec.heading}",
+                            "kind": "section",
+                            "tokens": usage.total_tokens,
+                            "files": usage_files,
+                        }
+                    ]
+                    if usage.total_tokens > 0
+                    else [],
+                }
                 await settle_direct_tokens(
                     db,
                     user_id=access.user.id,
@@ -409,6 +442,7 @@ async def post_regenerate_section(
                     actual_total_tokens=usage.total_tokens,
                     model_name=llm_provider.model_name,
                     action="section_regen",
+                    details=fallback_details,
                 )
                 await db.commit()
             except Exception:

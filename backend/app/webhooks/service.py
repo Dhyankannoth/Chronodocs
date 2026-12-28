@@ -247,6 +247,7 @@ async def run_webhook_sync_job(
             await db.commit()
 
         # Phase 5: generate sanitized proposals, supersede stale pending rows, advance watermark.
+        usage_items: list[dict[str, object]] = []
         diff_files_payload = {"diff": diff_query.diff_context} if diff_query.diff_context else {}
         for idx, hit in enumerate(matched_hits):
             remaining = max_token_cap - usage.total_tokens
@@ -269,6 +270,15 @@ async def run_webhook_sync_job(
                 max_output_tokens=max_out,
             )
             usage = usage + gen_result.usage
+            if gen_result.usage.total_tokens > 0:
+                usage_items.append(
+                    {
+                        "label": f"{hit.document_title} / {hit.section_heading}",
+                        "kind": "section",
+                        "tokens": gen_result.usage.total_tokens,
+                        "files": list(diff_query.changed_paths[:5]),
+                    }
+                )
             clean_proposed = sanitize_markdown(gen_result.content)
 
             async with session_factory() as db:
@@ -346,6 +356,13 @@ async def run_webhook_sync_job(
         try:
             async with session_factory() as db:
                 if job_id is not None:
+                    sec_count = len(usage_items) if "usage_items" in locals() else 0
+                    sec_word = "section" if sec_count == 1 else "sections"
+                    webhook_details = {
+                        "summary": f"Webhook sync for commit {after_sha[:7]} ({sec_count} {sec_word})",
+                        "commit_sha": after_sha,
+                        "items": usage_items if "usage_items" in locals() else [],
+                    }
                     await settle_job_tokens(
                         db,
                         job_id=job_id,
@@ -357,6 +374,7 @@ async def run_webhook_sync_job(
                         final_status=final_job_status,
                         error_message=error_message,
                         progress_pct=100 if final_job_status == "completed" else None,
+                        details=webhook_details,
                     )
                 await mark_webhook_event_status(
                     db,

@@ -48,6 +48,7 @@ export function RegenerateSectionButton({
           queryKey: queryKeys.pendingUpdatesAll(project.id),
         }),
         queryClient.invalidateQueries({ queryKey: queryKeys.me }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.usageAll }),
       ]);
     },
     onError: (err) => {

@@ -1,4 +1,4 @@
-import type { PendingUpdateStatus, SyncMode } from "./types";
+import type { PendingUpdateStatus, SyncMode, UsageActionGroup } from "./types";
 
 export const queryKeys = {
   me: ["me"] as const,
@@ -20,4 +20,20 @@ export const queryKeys = {
     ["projects", projectId, "jobs", jobId] as const,
   search: (projectId: string, q: string, syncMode?: SyncMode | null) =>
     ["projects", projectId, "search", q, syncMode ?? "all"] as const,
+  usageAll: ["usage"] as const,
+  usageSummary: (days: number) => ["usage", "summary", days] as const,
+  usageActivity: (params: {
+    project_id?: string;
+    action?: UsageActionGroup;
+    limit?: number;
+    offset?: number;
+  }) =>
+    [
+      "usage",
+      "activity",
+      params.project_id ?? "all",
+      params.action ?? "all",
+      params.limit ?? 20,
+      params.offset ?? 0,
+    ] as const,
 };

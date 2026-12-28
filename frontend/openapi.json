@@ -1822,6 +1822,145 @@
         }
       }
     },
+    "/usage/summary": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "summary": "Read Usage Summary",
+        "operationId": "read_usage_summary_usage_summary_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 7,
+              "default": 14,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSummaryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/usage/activity": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "summary": "Read Usage Activity",
+        "operationId": "read_usage_activity_usage_activity_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "full_gen",
+                    "section_regen",
+                    "webhook_sync"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageActivityPageOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/webhook-secret": {
       "post": {
         "tags": [
@@ -1931,6 +2070,39 @@
   },
   "components": {
     "schemas": {
+      "ActionUsageOut": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "full_gen",
+              "section_regen",
+              "webhook_sync"
+            ],
+            "title": "Action"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "tokens_used": {
+            "type": "integer",
+            "title": "Tokens Used"
+          },
+          "run_count": {
+            "type": "integer",
+            "title": "Run Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "label",
+          "tokens_used",
+          "run_count"
+        ],
+        "title": "ActionUsageOut"
+      },
       "Body_post_import_documents_projects__project_id__documents_import_post": {
         "properties": {
           "files": {
@@ -2005,6 +2177,24 @@
           "role"
         ],
         "title": "CollaboratorRoleUpdate"
+      },
+      "DailyUsagePointOut": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "tokens_used": {
+            "type": "integer",
+            "title": "Tokens Used"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "tokens_used"
+        ],
+        "title": "DailyUsagePointOut"
       },
       "DocumentCreate": {
         "properties": {
@@ -2654,6 +2844,47 @@
         "type": "object",
         "title": "ProjectUpdate"
       },
+      "ProjectUsageOut": {
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name"
+          },
+          "is_deleted": {
+            "type": "boolean",
+            "title": "Is Deleted"
+          },
+          "tokens_used": {
+            "type": "integer",
+            "title": "Tokens Used"
+          },
+          "run_count": {
+            "type": "integer",
+            "title": "Run Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "project_name",
+          "is_deleted",
+          "tokens_used",
+          "run_count"
+        ],
+        "title": "ProjectUsageOut"
+      },
       "ReindexAcceptedOut": {
         "properties": {
           "status": {
@@ -3085,6 +3316,317 @@
         },
         "type": "object",
         "title": "SectionUpdate"
+      },
+      "UsageActivityItemOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name"
+          },
+          "is_project_deleted": {
+            "type": "boolean",
+            "title": "Is Project Deleted"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "full_gen",
+              "section_regen",
+              "webhook_sync"
+            ],
+            "title": "Action"
+          },
+          "action_label": {
+            "type": "string",
+            "title": "Action Label"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "tokens_used": {
+            "type": "integer",
+            "title": "Tokens Used"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens"
+          },
+          "model_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Name"
+          },
+          "commit_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit Sha"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UsageBreakdownItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "is_project_deleted",
+          "action",
+          "action_label",
+          "summary",
+          "tokens_used",
+          "prompt_tokens",
+          "completion_tokens",
+          "model_name",
+          "commit_sha",
+          "created_at"
+        ],
+        "title": "UsageActivityItemOut"
+      },
+      "UsageActivityPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UsageActivityItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "has_more"
+        ],
+        "title": "UsageActivityPageOut"
+      },
+      "UsageBreakdownItemOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "plan",
+              "document",
+              "section",
+              "other"
+            ],
+            "title": "Kind",
+            "default": "other"
+          },
+          "tokens": {
+            "type": "integer",
+            "title": "Tokens",
+            "default": 0
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "title": "UsageBreakdownItemOut"
+      },
+      "UsageRecommendationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "info",
+              "tip",
+              "warning"
+            ],
+            "title": "Tone",
+            "default": "tip"
+          },
+          "action_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Label"
+          },
+          "action_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description"
+        ],
+        "title": "UsageRecommendationOut"
+      },
+      "UsageSummaryOut": {
+        "properties": {
+          "token_balance": {
+            "type": "integer",
+            "title": "Token Balance"
+          },
+          "reserved_tokens": {
+            "type": "integer",
+            "title": "Reserved Tokens"
+          },
+          "total_granted": {
+            "type": "integer",
+            "title": "Total Granted"
+          },
+          "total_spent": {
+            "type": "integer",
+            "title": "Total Spent"
+          },
+          "full_gen_cap": {
+            "type": "integer",
+            "title": "Full Gen Cap"
+          },
+          "section_regen_cap": {
+            "type": "integer",
+            "title": "Section Regen Cap"
+          },
+          "window_days": {
+            "type": "integer",
+            "title": "Window Days"
+          },
+          "by_action": {
+            "items": {
+              "$ref": "#/components/schemas/ActionUsageOut"
+            },
+            "type": "array",
+            "title": "By Action"
+          },
+          "by_project": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectUsageOut"
+            },
+            "type": "array",
+            "title": "By Project"
+          },
+          "daily_usage": {
+            "items": {
+              "$ref": "#/components/schemas/DailyUsagePointOut"
+            },
+            "type": "array",
+            "title": "Daily Usage"
+          },
+          "recommendations": {
+            "items": {
+              "$ref": "#/components/schemas/UsageRecommendationOut"
+            },
+            "type": "array",
+            "title": "Recommendations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token_balance",
+          "reserved_tokens",
+          "total_granted",
+          "total_spent",
+          "full_gen_cap",
+          "section_regen_cap",
+          "window_days",
+          "by_action",
+          "by_project",
+          "daily_usage",
+          "recommendations"
+        ],
+        "title": "UsageSummaryOut"
       },
       "UserProfileResponse": {
         "properties": {

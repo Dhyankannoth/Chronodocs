@@ -50,6 +50,7 @@ export function GenerateDocsButton({ project }: { project: ProjectOut }) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.jobs(project.id) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.me }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.usageAll }),
       ]);
       navigate(`/projects/${project.id}/jobs`);
     },

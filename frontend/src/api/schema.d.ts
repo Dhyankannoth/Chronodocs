@@ -488,6 +488,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/usage/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Usage Summary */
+        get: operations["read_usage_summary_usage_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/usage/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Usage Activity */
+        get: operations["read_usage_activity_usage_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/webhook-secret": {
         parameters: {
             query?: never;
@@ -543,6 +577,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActionUsageOut */
+        ActionUsageOut: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "full_gen" | "section_regen" | "webhook_sync";
+            /** Label */
+            label: string;
+            /** Tokens Used */
+            tokens_used: number;
+            /** Run Count */
+            run_count: number;
+        };
         /** Body_post_import_documents_projects__project_id__documents_import_post */
         Body_post_import_documents_projects__project_id__documents_import_post: {
             /** Files */
@@ -577,6 +625,13 @@ export interface components {
              * @enum {string}
              */
             role: "editor" | "viewer";
+        };
+        /** DailyUsagePointOut */
+        DailyUsagePointOut: {
+            /** Date */
+            date: string;
+            /** Tokens Used */
+            tokens_used: number;
         };
         /** DocumentCreate */
         DocumentCreate: {
@@ -843,6 +898,19 @@ export interface components {
             /** Default Branch */
             default_branch?: string | null;
         };
+        /** ProjectUsageOut */
+        ProjectUsageOut: {
+            /** Project Id */
+            project_id: string | null;
+            /** Project Name */
+            project_name: string;
+            /** Is Deleted */
+            is_deleted: boolean;
+            /** Tokens Used */
+            tokens_used: number;
+            /** Run Count */
+            run_count: number;
+        };
         /** ReindexAcceptedOut */
         ReindexAcceptedOut: {
             /**
@@ -1022,6 +1090,121 @@ export interface components {
             sync_mode?: ("auto" | "manual") | null;
             /** Expected Version */
             expected_version?: number | null;
+        };
+        /** UsageActivityItemOut */
+        UsageActivityItemOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Project Id */
+            project_id: string | null;
+            /** Project Name */
+            project_name: string;
+            /** Is Project Deleted */
+            is_project_deleted: boolean;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "full_gen" | "section_regen" | "webhook_sync";
+            /** Action Label */
+            action_label: string;
+            /** Summary */
+            summary: string;
+            /** Tokens Used */
+            tokens_used: number;
+            /** Prompt Tokens */
+            prompt_tokens: number;
+            /** Completion Tokens */
+            completion_tokens: number;
+            /** Model Name */
+            model_name: string | null;
+            /** Commit Sha */
+            commit_sha: string | null;
+            /** Items */
+            items?: components["schemas"]["UsageBreakdownItemOut"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** UsageActivityPageOut */
+        UsageActivityPageOut: {
+            /** Items */
+            items: components["schemas"]["UsageActivityItemOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Has More */
+            has_more: boolean;
+        };
+        /** UsageBreakdownItemOut */
+        UsageBreakdownItemOut: {
+            /** Label */
+            label: string;
+            /**
+             * Kind
+             * @default other
+             * @enum {string}
+             */
+            kind: "plan" | "document" | "section" | "other";
+            /**
+             * Tokens
+             * @default 0
+             */
+            tokens: number;
+            /** Files */
+            files?: string[];
+        };
+        /** UsageRecommendationOut */
+        UsageRecommendationOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            /**
+             * Tone
+             * @default tip
+             * @enum {string}
+             */
+            tone: "info" | "tip" | "warning";
+            /** Action Label */
+            action_label?: string | null;
+            /** Action Path */
+            action_path?: string | null;
+        };
+        /** UsageSummaryOut */
+        UsageSummaryOut: {
+            /** Token Balance */
+            token_balance: number;
+            /** Reserved Tokens */
+            reserved_tokens: number;
+            /** Total Granted */
+            total_granted: number;
+            /** Total Spent */
+            total_spent: number;
+            /** Full Gen Cap */
+            full_gen_cap: number;
+            /** Section Regen Cap */
+            section_regen_cap: number;
+            /** Window Days */
+            window_days: number;
+            /** By Action */
+            by_action: components["schemas"]["ActionUsageOut"][];
+            /** By Project */
+            by_project: components["schemas"]["ProjectUsageOut"][];
+            /** Daily Usage */
+            daily_usage: components["schemas"]["DailyUsagePointOut"][];
+            /** Recommendations */
+            recommendations: components["schemas"]["UsageRecommendationOut"][];
         };
         /** UserProfileResponse */
         UserProfileResponse: {
@@ -2191,6 +2374,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PendingUpdateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_usage_summary_usage_summary_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_usage_activity_usage_activity_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                action?: ("full_gen" | "section_regen" | "webhook_sync") | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageActivityPageOut"];
                 };
             };
             /** @description Validation Error */

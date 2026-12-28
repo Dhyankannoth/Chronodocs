@@ -597,6 +597,131 @@ export async function setupMockApi(
       return;
     }
 
+    // Usage dashboard
+    if (pathname === "/usage/summary" && method === "GET") {
+      const days = Number(url.searchParams.get("days") ?? 14);
+      const today = new Date();
+      const daily = Array.from({ length: days }, (_, idx) => {
+        const d = new Date(
+          Date.UTC(
+            today.getUTCFullYear(),
+            today.getUTCMonth(),
+            today.getUTCDate() - (days - 1 - idx),
+          ),
+        );
+        return {
+          date: d.toISOString().slice(0, 10),
+          tokens_used: idx === days - 1 ? 4200 : idx === days - 3 ? 1800 : 0,
+        };
+      });
+      await fulfillJson(route, 200, {
+        token_balance: state.user.token_balance,
+        reserved_tokens: 0,
+        total_granted: Math.max(50000, state.user.token_balance + 6000),
+        total_spent: 6000,
+        full_gen_cap: 25000,
+        section_regen_cap: 4000,
+        window_days: days,
+        by_action: [
+          { action: "full_gen", label: "Full repo generation", tokens_used: 4200, run_count: 1 },
+          { action: "section_regen", label: "Section refresh", tokens_used: 1800, run_count: 1 },
+          { action: "webhook_sync", label: "Webhook sync", tokens_used: 0, run_count: 0 },
+        ],
+        by_project: [
+          {
+            project_id: IDS.project1,
+            project_name: "Atlas API",
+            is_deleted: false,
+            tokens_used: 6000,
+            run_count: 2,
+          },
+        ],
+        daily_usage: daily,
+        recommendations: [
+          {
+            id: "heavy_single_item",
+            title: "API Reference was your largest cost",
+            description:
+              "API Reference (backend/app/main.py) used 2,400 tokens in one run. Refresh just that section when it changes instead of regenerating everything.",
+            tone: "tip",
+            action_label: null,
+            action_path: null,
+          },
+        ],
+      });
+      return;
+    }
+
+    if (pathname === "/usage/activity" && method === "GET") {
+      const actionFilter = url.searchParams.get("action");
+      const allItems = [
+        {
+          id: "e2e-act-1",
+          project_id: IDS.project1,
+          project_name: "Atlas API",
+          is_project_deleted: false,
+          action: "full_gen",
+          action_label: "Full repo generation",
+          summary: "Generated 2 docs from 3 files",
+          tokens_used: 4200,
+          prompt_tokens: 2800,
+          completion_tokens: 1400,
+          model_name: "gemini-2.5-flash-lite",
+          commit_sha: "a1b2c3d4e5f67890",
+          items: [
+            { label: "Repository plan", kind: "plan", tokens: 600, files: [] },
+            {
+              label: "API Reference",
+              kind: "document",
+              tokens: 2400,
+              files: ["backend/app/main.py", "backend/app/projects/router.py"],
+            },
+            {
+              label: "Auth Guide",
+              kind: "document",
+              tokens: 1200,
+              files: ["backend/app/auth/router.py"],
+            },
+          ],
+          created_at: new Date().toISOString(),
+        },
+        {
+          id: "e2e-act-2",
+          project_id: IDS.project1,
+          project_name: "Atlas API",
+          is_project_deleted: false,
+          action: "section_regen",
+          action_label: "Section refresh",
+          summary: 'Refreshed section "Authentication" in API Reference',
+          tokens_used: 1800,
+          prompt_tokens: 1100,
+          completion_tokens: 700,
+          model_name: "gemini-2.5-flash-lite",
+          commit_sha: "f1e2d3c4b5a67890",
+          items: [
+            {
+              label: "API Reference / Authentication",
+              kind: "section",
+              tokens: 1800,
+              files: ["backend/app/auth/router.py"],
+            },
+          ],
+          created_at: new Date(Date.now() - 86400 * 1000).toISOString(),
+        },
+      ];
+      const filtered = actionFilter
+        ? allItems.filter((item) => item.action === actionFilter)
+        : allItems;
+      await fulfillJson(route, 200, {
+        items: filtered,
+        total: filtered.length,
+        limit: 15,
+        offset: 0,
+        has_more: false,
+      });
+      return;
+    }
+
     // Inspect repo for existing Markdown docs
     if (pathname === "/projects/inspect-repo" && method === "POST") {
       if (!state.user.linked_providers.includes("github")) {

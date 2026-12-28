@@ -257,6 +257,7 @@ export function ProjectSettingsPage({
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: queryKeys.jobs(project.id) }),
           queryClient.invalidateQueries({ queryKey: queryKeys.me }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.usageAll }),
         ]);
         setInspection(null);
         setPendingAttachPayload(null);

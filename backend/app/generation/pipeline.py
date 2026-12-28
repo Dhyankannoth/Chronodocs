@@ -119,6 +119,10 @@ async def run_full_generation_job(
     max_token_cap: int = 25000,
 ) -> None:
     usage = LLMUsage()
+    usage_items: list[dict[str, object]] = []
+    commit_sha: str | None = None
+    generated_doc_count = 0
+    files_read_count = 0
     final_status = "failed"
     error_message: str | None = None
     final_progress = 0
@@ -139,6 +143,7 @@ async def run_full_generation_job(
         pinned_tree = await github_client.fetch_pinned_tree(
             repo_ref.owner, repo_ref.repo, branch
         )
+        commit_sha = pinned_tree.commit_sha
         if not pinned_tree.entries:
             raise GitHubError("Repository has no eligible text files to document")
 
@@ -149,6 +154,15 @@ async def run_full_generation_job(
         # Pass 1: Repo map -> Structured Output plan.
         plan_result = await llm_provider.plan_docs(repo_map, max_docs=MAX_DOCS_PER_GEN)
         usage = usage + plan_result.usage
+        if plan_result.usage.total_tokens > 0:
+            usage_items.append(
+                {
+                    "label": "Repository plan",
+                    "kind": "plan",
+                    "tokens": plan_result.usage.total_tokens,
+                    "files": [],
+                }
+            )
         planned_docs = sanitize_doc_plan(
             plan_result.docs,
             set(entries_by_path.keys()),
@@ -206,11 +220,22 @@ async def run_full_generation_job(
                 max_output_tokens=max_out,
             )
             usage = usage + gen_result.usage
+            if gen_result.usage.total_tokens > 0:
+                usage_items.append(
+                    {
+                        "label": doc_plan.title,
+                        "kind": "document",
+                        "tokens": gen_result.usage.total_tokens,
+                        "files": list(files_payload.keys()),
+                    }
+                )
 
             parsed_sections = split_markdown_into_sections(
                 gen_result.content, fallback_title=doc_plan.title
             )
             generated_bundles.append((doc_plan, parsed_sections))
+            generated_doc_count = len(generated_bundles)
+            files_read_count = len(blob_cache)
             pct = 40 + int(((idx + 1) / total_docs) * 40)
             await _update_job_progress(session_factory, job_id, progress_pct=pct)
 
@@ -283,6 +308,17 @@ async def run_full_generation_job(
         logger.exception("Unexpected error in generation job %s: %s", job_id, exc.__class__.__name__)
     finally:
         try:
+            doc_word = "doc" if generated_doc_count == 1 else "docs"
+            file_word = "file" if files_read_count == 1 else "files"
+            usage_details: dict[str, object] = {
+                "summary": (
+                    f"Generated {generated_doc_count} {doc_word} from {files_read_count} {file_word}"
+                    if generated_doc_count > 0
+                    else "Full repository generation attempt"
+                ),
+                "commit_sha": commit_sha,
+                "items": usage_items,
+            }
             async with session_factory() as db:
                 await settle_job_tokens(
                     db,
@@ -295,6 +331,7 @@ async def run_full_generation_job(
                     final_status=final_status,
                     error_message=error_message,
                     progress_pct=final_progress if final_status == "completed" else None,
+                    details=usage_details,
                 )
                 await db.commit()
         except Exception:  # pragma: no cover - defensive settlement boundary

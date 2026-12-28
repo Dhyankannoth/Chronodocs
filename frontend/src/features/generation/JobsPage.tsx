@@ -95,6 +95,7 @@ export function JobsPage() {
         queryKey: queryKeys.documents(project.id),
       });
       void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.usageAll });
     }
   }, [jobsQuery.data, project.id, queryClient]);
 

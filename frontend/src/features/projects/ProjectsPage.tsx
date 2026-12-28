@@ -173,6 +173,7 @@ export function ProjectsPage() {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: queryKeys.jobs(created.id) }),
           queryClient.invalidateQueries({ queryKey: queryKeys.me }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.usageAll }),
         ]);
         setModalOpen(false);
         setResumeStatus(null);
@@ -368,6 +369,7 @@ export function ProjectsPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.jobs(partialFailure.project.id) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.me }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.usageAll }),
       ]);
       const targetId = partialFailure.project.id;
       setPartialFailure(null);

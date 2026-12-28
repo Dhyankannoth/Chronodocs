@@ -42,6 +42,16 @@ export type GenerationJobOut = Schemas["GenerationJobOut"];
 
 export type WebhookSecretOut = Schemas["WebhookSecretOut"];
 
+export type UsageActionGroup = "full_gen" | "section_regen" | "webhook_sync";
+export type UsageBreakdownItemOut = Schemas["UsageBreakdownItemOut"];
+export type ProjectUsageOut = Schemas["ProjectUsageOut"];
+export type ActionUsageOut = Schemas["ActionUsageOut"];
+export type DailyUsagePointOut = Schemas["DailyUsagePointOut"];
+export type UsageRecommendationOut = Schemas["UsageRecommendationOut"];
+export type UsageSummaryOut = Schemas["UsageSummaryOut"];
+export type UsageActivityItemOut = Schemas["UsageActivityItemOut"];
+export type UsageActivityPageOut = Schemas["UsageActivityPageOut"];
+
 export type OAuthProviderName = "github" | "google";
 
 export interface ConflictDetail {

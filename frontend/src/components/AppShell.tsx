@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useNavigate, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
+  BarChart3,
   ChevronDown,
   Coins,
   FileText,
@@ -70,14 +71,15 @@ export function TopAccountBar({
         {rightSlot}
         {user && (
           <>
-            <div
-              className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 tabular-nums"
-              title="Available token balance"
+            <Link
+              to="/usage"
+              className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 tabular-nums transition-colors hover:border-stone-300 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+              title="View token usage dashboard"
             >
               <Coins className="h-3.5 w-3.5 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
               <span>{user.token_balance.toLocaleString()}</span>
               <span className="hidden text-zinc-500 sm:inline">tokens</span>
-            </div>
+            </Link>
             <Link
               to="/settings"
               className="inline-flex h-8 items-center gap-2 rounded-lg px-2 text-sm text-zinc-700 transition-colors hover:bg-stone-200/70 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
@@ -141,6 +143,20 @@ export function GlobalShell({ children }: AppShellProps) {
         >
           <FolderKanban className="h-4 w-4 shrink-0" strokeWidth={1.5} />
           <span>Projects</span>
+        </NavLink>
+        <NavLink
+          to="/usage"
+          onClick={() => setDrawerOpen(false)}
+          className={({ isActive }) =>
+            `flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${
+              isActive
+                ? "bg-stone-200/80 font-medium text-zinc-900"
+                : "text-zinc-600 hover:bg-stone-200/50 hover:text-zinc-900"
+            }`
+          }
+        >
+          <BarChart3 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+          <span>Usage</span>
         </NavLink>
         <NavLink
           to="/settings"
