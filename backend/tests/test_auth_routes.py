@@ -177,3 +177,65 @@ async def test_google_login_with_existing_email_returns_409_and_explicit_link_su
         me = await client.get("/auth/me")
         assert me.status_code == 200
         assert sorted(me.json()["linked_providers"]) == ["github", "google"]
+
+
+async def test_oauth_link_safe_next_and_open_redirect_protection(client_factory):
+    google = FakeOAuthProvider(
+        "google",
+        OAuthUserInfo(
+            provider="google",
+            provider_user_id="goog_next_1",
+            email="next@example.com",
+            name="Next User",
+            access_token="ya29_next",
+        ),
+    )
+    gh = FakeOAuthProvider(
+        "github",
+        OAuthUserInfo(
+            provider="github",
+            provider_user_id="gh_next_1",
+            email="next@example.com",
+            name="Next User",
+            access_token="gho_next",
+        ),
+    )
+
+    async with client_factory({"github": gh, "google": google}) as client:
+        # Sign up with Google
+        start_g = await client.get("/auth/google/login")
+        g_state = parse_qs(urlparse(start_g.headers["location"]).query)["state"][0]
+        cb_g = await client.get("/auth/google/callback", params={"code": "g1", "state": g_state})
+        assert cb_g.status_code == 302
+
+        # Open redirect attempts all fall back safely to /settings
+        unsafe_targets = [
+            "https://evil.com/steal",
+            "//evil.com",
+            "/\\evil.com",
+            "/projects?foo=bar",
+            "/admin",
+            "/projects/../settings",
+        ]
+        for bad_next in unsafe_targets:
+            start_bad = await client.get("/auth/github/link", params={"next": bad_next})
+            assert start_bad.status_code == 302
+            bad_state = parse_qs(urlparse(start_bad.headers["location"]).query)["state"][0]
+            cb_bad = await client.get(
+                "/auth/github/callback", params={"code": "c_bad", "state": bad_state}
+            )
+            assert cb_bad.status_code == 302
+            assert cb_bad.headers["location"] == f"{settings.frontend_url}/settings?linked=github", (
+                f"Expected fallback for {bad_next!r}, got {cb_bad.headers['location']!r}"
+            )
+
+        # Safe allowlisted paths are preserved
+        for safe_next in ["/projects", "/projects/1234/settings", "/projects/1234/docs"]:
+            start_ok = await client.get("/auth/github/link", params={"next": safe_next})
+            assert start_ok.status_code == 302
+            ok_state = parse_qs(urlparse(start_ok.headers["location"]).query)["state"][0]
+            cb_ok = await client.get(
+                "/auth/github/callback", params={"code": "c_ok", "state": ok_state}
+            )
+            assert cb_ok.status_code == 302
+            assert cb_ok.headers["location"] == f"{settings.frontend_url}{safe_next}?linked=github"

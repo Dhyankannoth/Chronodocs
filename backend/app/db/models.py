@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Any
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
@@ -15,7 +16,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import TSVECTOR, UUID
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -381,6 +382,11 @@ class GenerationJob(Base):
             unique=True,
             postgresql_where=text("job_type = 'full_gen' AND status IN ('queued', 'running')"),
         ),
+        Index(
+            "ix_generation_jobs_active_user",
+            "triggered_by",
+            postgresql_where=text("status IN ('queued', 'running') AND settled_at IS NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -406,6 +412,16 @@ class GenerationJob(Base):
 
 class TokenUsageLog(Base):
     __tablename__ = "token_usage_logs"
+    __table_args__ = (
+        Index("ix_token_usage_logs_user_created", "user_id", "created_at", "id"),
+        Index(
+            "ix_token_usage_logs_user_project_created",
+            "user_id",
+            "project_id",
+            "created_at",
+            "id",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()")
@@ -422,6 +438,7 @@ class TokenUsageLog(Base):
     model_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     prompt_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    details: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

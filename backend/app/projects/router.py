@@ -2,11 +2,12 @@ import uuid
 from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
 from app.auth.security import TokenCipher
-from app.db.models import User
+from app.db.models import Document, Project, User
 from app.db.session import get_db
 from app.generation.dependencies import (
     get_github_client_factory,
@@ -15,6 +16,7 @@ from app.generation.dependencies import (
 )
 from app.generation.github import (
     GitHubClientProtocol,
+    GitHubEmptyRepoError,
     GitHubError,
     GitHubNotLinkedError,
     GitHubOwnershipError,
@@ -29,6 +31,9 @@ from app.projects.schemas import (
     ProjectListItem,
     ProjectOut,
     ProjectUpdate,
+    RepoDocFileOut,
+    RepoInspectOut,
+    RepoInspectRequest,
 )
 from app.projects.service import (
     CollaboratorNotFoundError,
@@ -79,9 +84,51 @@ def _raise_for_github_error(exc: GitHubError) -> None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if isinstance(exc, GitHubOwnershipError):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if isinstance(exc, GitHubEmptyRepoError):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     if isinstance(exc, GitHubRateLimitError):
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
     raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+
+@router.post("/inspect-repo", response_model=RepoInspectOut)
+async def post_inspect_repo(
+    payload: RepoInspectRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    cipher: TokenCipher = Depends(get_token_cipher),
+    github_client_factory: Callable[[str], GitHubClientProtocol] = Depends(get_github_client_factory),
+    verifier=Depends(get_repo_ownership_verifier),
+) -> RepoInspectOut:
+    try:
+        verified = await verifier(
+            db,
+            owner_user_id=current_user.id,
+            repo_url=payload.github_repo_url,
+            cipher=cipher,
+            github_client_factory=github_client_factory,
+        )
+        target_branch = payload.default_branch or verified.default_branch
+        gh_client = github_client_factory(verified.access_token)
+        tree = await gh_client.fetch_repo_doc_tree(
+            verified.repo_ref.owner,
+            verified.repo_ref.repo,
+            target_branch,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except GitHubError as exc:
+        _raise_for_github_error(exc)
+
+    doc_files = [RepoDocFileOut(path=entry.path, size=entry.size) for entry in tree.entries]
+    return RepoInspectOut(
+        repo_url=payload.github_repo_url,
+        default_branch=target_branch,
+        commit_sha=tree.commit_sha,
+        has_existing_docs=len(doc_files) > 0,
+        doc_files=doc_files,
+        total_doc_files=len(doc_files),
+    )
 
 
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
@@ -138,23 +185,44 @@ async def patch_project(
     github_client_factory: Callable[[str], GitHubClientProtocol] = Depends(get_github_client_factory),
     verifier=Depends(get_repo_ownership_verifier),
 ) -> ProjectOut:
-    if (
+    repo_changing = (
         "github_repo_url" in payload.model_fields_set
-        and payload.github_repo_url is not None
         and payload.github_repo_url != access.project.github_repo_url
-    ):
-        try:
-            await verifier(
-                db,
-                owner_user_id=access.user.id,
-                repo_url=payload.github_repo_url,
-                cipher=cipher,
-                github_client_factory=github_client_factory,
+    )
+    if repo_changing:
+        await db.execute(
+            select(Project.id).where(Project.id == access.project.id).with_for_update()
+        )
+        doc_count = int(
+            (
+                await db.execute(
+                    select(func.count())
+                    .select_from(Document)
+                    .where(Document.project_id == access.project.id)
+                )
+            ).scalar_one()
+        )
+        if doc_count > 0:
+            await db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot attach or change the GitHub repository once a project already has documents.",
             )
-        except ValueError as exc:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-        except GitHubError as exc:
-            _raise_for_github_error(exc)
+        if payload.github_repo_url is not None:
+            try:
+                await verifier(
+                    db,
+                    owner_user_id=access.user.id,
+                    repo_url=payload.github_repo_url,
+                    cipher=cipher,
+                    github_client_factory=github_client_factory,
+                )
+            except ValueError as exc:
+                await db.rollback()
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+            except GitHubError as exc:
+                await db.rollback()
+                _raise_for_github_error(exc)
     project = await update_project(db, access.project, payload)
     await db.commit()
     return _to_project_out(

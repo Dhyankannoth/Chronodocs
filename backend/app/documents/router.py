@@ -1,15 +1,36 @@
+import re
 import uuid
+from collections.abc import Callable
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Response, UploadFile, status
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.auth.security import TokenCipher
+from app.db.models import Document, Project
 from app.db.session import get_db
 from app.documents.markdown import (
     MAX_IMPORT_FILE_BYTES,
     InvalidUploadError,
     UnsupportedMediaTypeError,
     UploadTooLargeError,
+    normalize_slug,
     validate_markdown_extension,
+)
+from app.generation.dependencies import (
+    get_github_client_factory,
+    get_repo_ownership_verifier,
+    get_token_cipher,
+)
+from app.generation.github import (
+    GitHubClientProtocol,
+    GitHubEmptyRepoError,
+    GitHubError,
+    GitHubNotLinkedError,
+    GitHubOwnershipError,
+    GitHubRateLimitError,
+    GitHubUpstreamError,
+    get_project_owner_id,
 )
 from app.documents.schemas import (
     DocumentCreate,
@@ -183,6 +204,193 @@ async def post_import_documents(
 
     targets = [
         (sec.id, access.project.id, sec.version)
+        for doc_out in imported
+        for sec in doc_out.sections
+    ]
+    if targets:
+        background_tasks.add_task(
+            reindex_sections_batch,
+            session_factory,
+            targets=targets,
+            provider=provider,
+        )
+
+    return imported
+
+
+_REPO_DOC_EXT_RE = re.compile(r"\.(?:md|markdown)$", re.IGNORECASE)
+
+
+def _raise_for_github_error(exc: GitHubError) -> None:
+    if isinstance(exc, GitHubNotLinkedError):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    if isinstance(exc, GitHubOwnershipError):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if isinstance(exc, GitHubEmptyRepoError):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    if isinstance(exc, GitHubRateLimitError):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+    raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+
+def _repo_path_to_title_and_slug(repo_path: str, used_slugs: set[str]) -> tuple[str, str]:
+    normalized = repo_path.replace("\\", "/").lstrip("/")
+    stem = _REPO_DOC_EXT_RE.sub("", normalized)
+    parts = [part for part in stem.split("/") if part]
+    if not parts:
+        base_slug = "document"
+        title = "Document"
+    else:
+        raw_slug = "-".join(parts)
+        try:
+            base_slug = normalize_slug(raw_slug)
+        except ValueError:
+            base_slug = "document"
+        leaf = parts[-1]
+        if leaf.lower() == "readme":
+            leaf_title = "README"
+        else:
+            leaf_title = re.sub(r"[-_]+", " ", leaf).strip().title() or leaf
+        if len(parts) > 1:
+            parent_label = " / ".join(
+                re.sub(r"[-_]+", " ", p).strip().title() or p for p in parts[:-1]
+            )
+            title = f"{parent_label} / {leaf_title}"
+        else:
+            title = leaf_title
+
+    slug = base_slug
+    suffix = 2
+    while slug in used_slugs:
+        slug = f"{base_slug}-{suffix}"
+        suffix += 1
+    used_slugs.add(slug)
+    return title, slug
+
+
+@router.post(
+    "/documents/import-from-github",
+    response_model=list[DocumentWithSectionsOut],
+    status_code=status.HTTP_201_CREATED,
+)
+async def post_import_documents_from_github(
+    background_tasks: BackgroundTasks,
+    access: ProjectAccess = Depends(require_project_role("editor")),
+    db: AsyncSession = Depends(get_db),
+    cipher: TokenCipher = Depends(get_token_cipher),
+    github_client_factory: Callable[[str], GitHubClientProtocol] = Depends(get_github_client_factory),
+    verifier=Depends(get_repo_ownership_verifier),
+    provider: EmbeddingProvider = Depends(get_embedding_provider),
+    session_factory: async_sessionmaker[AsyncSession] = Depends(get_indexing_session_factory),
+) -> list[DocumentWithSectionsOut]:
+    project = access.project
+    if not project.github_repo_url:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Project does not have a GitHub repository URL attached",
+        )
+
+    try:
+        owner_id = await get_project_owner_id(db, project.id)
+        verified = await verifier(
+            db,
+            owner_user_id=owner_id,
+            repo_url=project.github_repo_url,
+            cipher=cipher,
+            github_client_factory=github_client_factory,
+        )
+        branch = project.default_branch or verified.default_branch
+        gh_client = github_client_factory(verified.access_token)
+        tree = await gh_client.fetch_repo_doc_tree(
+            verified.repo_ref.owner,
+            verified.repo_ref.repo,
+            branch,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except GitHubError as exc:
+        _raise_for_github_error(exc)
+
+    if not tree.entries:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No importable Markdown documentation files were found in this repository.",
+        )
+
+    fetched_files: list[tuple[str, bytes]] = []
+    for entry in tree.entries:
+        try:
+            text_content = await gh_client.fetch_blob_text(
+                verified.repo_ref.owner,
+                verified.repo_ref.repo,
+                entry.sha,
+                max_bytes=MAX_IMPORT_FILE_BYTES,
+            )
+            fetched_files.append((entry.path, text_content.encode("utf-8")))
+        except GitHubUpstreamError:
+            continue
+
+    if not fetched_files:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No valid UTF-8 Markdown documentation files could be loaded from this repository.",
+        )
+
+    imported: list[DocumentWithSectionsOut] = []
+    used_slugs: set[str] = set()
+    try:
+        await db.execute(
+            select(Project.id).where(Project.id == project.id).with_for_update()
+        )
+        doc_count = int(
+            (
+                await db.execute(
+                    select(func.count())
+                    .select_from(Document)
+                    .where(Document.project_id == project.id)
+                )
+            ).scalar_one()
+        )
+        if doc_count > 0:
+            await db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Project already has documents.",
+            )
+
+        for repo_path, raw_bytes in fetched_files:
+            title, slug = _repo_path_to_title_and_slug(repo_path, used_slugs)
+            basename = repo_path.replace("\\", "/").split("/")[-1]
+            bundle = await import_markdown_document(
+                db,
+                project_id=project.id,
+                author_id=access.user.id,
+                filename=basename,
+                raw_bytes=raw_bytes,
+                max_bytes=MAX_IMPORT_FILE_BYTES,
+                slug_override=slug,
+                title_override=title,
+                commit_sha=tree.commit_sha,
+            )
+            imported.append(_to_doc_with_sections_out(bundle))
+
+        project.last_synced_commit_sha = tree.commit_sha
+        await db.commit()
+    except InvalidUploadError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except DuplicateSlugError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+    targets = [
+        (sec.id, project.id, sec.version)
         for doc_out in imported
         for sec in doc_out.sections
     ]
