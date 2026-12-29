@@ -16,8 +16,11 @@ import {
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
+  ChevronRight,
   FileText,
   History,
+  Link2,
   PanelLeft,
   Pencil,
   Plus,
@@ -44,8 +47,8 @@ import type {
 } from "../../api/types";
 import {
   AlertBanner,
-  Badge,
   Button,
+  DS_INPUT,
   EmptyState,
   Modal,
   Spinner,
@@ -82,12 +85,12 @@ function SectionHeading({
   const safeLevel = Math.min(6, Math.max(1, Math.round(level)));
   const sizeClass =
     safeLevel === 1
-      ? "text-xl font-semibold tracking-tight text-zinc-900"
+      ? "text-[32px] font-semibold tracking-[-0.03em] text-white leading-[1.15]"
       : safeLevel === 2
-        ? "text-lg font-semibold tracking-tight text-zinc-900"
+        ? "text-[26px] sm:text-[28px] font-semibold tracking-[-0.025em] text-white leading-[1.2]"
         : safeLevel === 3
-          ? "text-base font-semibold text-zinc-900"
-          : "text-sm font-semibold text-zinc-900";
+          ? "text-[20px] font-semibold tracking-[-0.02em] text-white leading-[1.3]"
+          : "text-[17px] font-medium tracking-[-0.01em] text-white leading-[1.35]";
 
   switch (safeLevel) {
     case 1:
@@ -195,7 +198,7 @@ function DocumentFormModal({
         <div>
           <label
             htmlFor="document-title-input"
-            className="mb-1 block text-xs font-medium text-zinc-700"
+            className="mb-1 block text-xs font-medium text-ink-secondary"
           >
             Title
           </label>
@@ -212,14 +215,14 @@ function DocumentFormModal({
               }
             }}
             placeholder="API reference"
-            className="h-9 w-full rounded-lg border border-stone-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+            className={DS_INPUT}
           />
         </div>
 
         <div>
           <label
             htmlFor="document-slug-input"
-            className="mb-1 block text-xs font-medium text-zinc-700"
+            className="mb-1 block text-xs font-medium text-ink-secondary"
           >
             Slug
           </label>
@@ -232,16 +235,16 @@ function DocumentFormModal({
               setSlug(e.target.value);
             }}
             placeholder={slugify(title) || "api-reference"}
-            className="h-9 w-full rounded-lg border border-stone-200 bg-white px-3 font-mono text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+            className={`${DS_INPUT} font-mono text-xs`}
           />
-          <p className="mt-1 text-xs text-zinc-500">
+          <p className="mt-1 text-xs text-ink-muted">
             Optional. Automatically generated from the title if left blank.
           </p>
         </div>
 
         {error && <AlertBanner tone="error">{error}</AlertBanner>}
 
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-hairline-subtle pt-4">
           <Button
             type="button"
             variant="secondary"
@@ -285,6 +288,8 @@ export function DocumentsWorkspace({
   const [deletingSection, setDeletingSection] = useState<SectionOut | null>(null);
   const [historySection, setHistorySection] = useState<SectionOut | null>(null);
   const [highlightedSectionId, setHighlightedSectionId] = useState<string | null>(null);
+  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
+  const [sectionsExpanded, setSectionsExpanded] = useState(true);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const docsQuery = useQuery({
@@ -316,11 +321,29 @@ export function DocumentsWorkspace({
     return [...activeDoc.sections].sort((a, b) => a.position - b.position);
   }, [activeDoc]);
 
+  const activeSection = useMemo(
+    () =>
+      sortedSections.find((s) => s.id === selectedSectionId) ??
+      sortedSections[0] ??
+      null,
+    [sortedSections, selectedSectionId],
+  );
+
+  const activeSectionIndex = activeSection
+    ? sortedSections.findIndex((s) => s.id === activeSection.id)
+    : -1;
+
+  useEffect(() => {
+    setSelectedSectionId(null);
+    setSectionsExpanded(true);
+  }, [activeDocId]);
+
   useEffect(() => {
     if (!activeDoc) return;
     const hash = location.hash;
     if (!hash || !hash.startsWith("#section-")) return;
     const targetId = hash.slice("#section-".length);
+    setSelectedSectionId(targetId);
     const el = document.getElementById(`section-${targetId}`);
     if (!el) return;
 
@@ -334,7 +357,15 @@ export function DocumentsWorkspace({
     return () => window.clearTimeout(timer);
   }, [location.hash, activeDoc?.id, sortedSections.length]);
 
-  // Keep history drawer section fresh if the doc updates (e.g., after restore)
+  function jumpToSection(sectionId: string) {
+    setSelectedSectionId(sectionId);
+    setMobileRailOpen(false);
+    const el = document.getElementById(`section-${sectionId}`);
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
   useEffect(() => {
     if (!historySection || !activeDoc) return;
     const fresh = activeDoc.sections.find((s) => s.id === historySection.id);
@@ -437,26 +468,102 @@ export function DocumentsWorkspace({
   });
 
   const railContent = (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between gap-2 border-b border-stone-200 px-3 py-3">
-        <span className="text-sm font-semibold text-zinc-900">Documents</span>
+    <div className="flex h-full flex-col bg-black">
+      <div className="flex items-center justify-between gap-2 px-5 pb-2.5 pt-6">
+        <span className="text-[15px] font-semibold tracking-[-0.015em] text-white">
+          Documents
+        </span>
         <button
           type="button"
           onClick={() => setMobileRailOpen(false)}
           aria-label="Close document list"
-          className="rounded p-1 text-zinc-500 hover:bg-stone-100 hover:text-zinc-900 lg:hidden"
+          className="rounded-[4px] p-1 text-[#8f8f8f] hover:bg-white/[0.06] hover:text-white lg:hidden focus-visible:outline focus-visible:outline-1 focus-visible:outline-white"
         >
           <X className="h-4 w-4" strokeWidth={1.5} />
         </button>
       </div>
 
+      <nav
+        className="flex-1 space-y-0.5 overflow-y-auto py-1"
+        aria-label="Documents list"
+      >
+        {docs.length === 0 ? (
+          <p className="px-5 py-4 text-[13.5px] text-[#8f8f8f]">No documents yet.</p>
+        ) : (
+          docs.map((item) => {
+            const isActive = item.id === activeDocId;
+            const showChevron = isActive && sortedSections.length > 0;
+            return (
+              <div key={item.id}>
+                <div
+                  className={`relative flex items-center transition-colors duration-[140ms] ${isActive
+                    ? "before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[2px] before:bg-white"
+                    : ""
+                    }`}
+                >
+                  <Link
+                    to={`/projects/${project.id}/docs/${item.id}`}
+                    onClick={() => setMobileRailOpen(false)}
+                    className={`min-w-0 flex-1 truncate py-1.5 pl-5 text-[14.5px] leading-[1.45] transition-colors duration-[140ms] focus-visible:outline focus-visible:outline-1 focus-visible:outline-white focus-visible:outline-offset-[-1px] ${showChevron ? "pr-2" : "pr-5"
+                      } ${isActive
+                        ? "font-medium text-white"
+                        : "text-[#8f8f8f] hover:text-white"
+                      }`}
+                  >
+                    {item.title}
+                  </Link>
+                  {showChevron && (
+                    <button
+                      type="button"
+                      onClick={() => setSectionsExpanded((prev) => !prev)}
+                      aria-expanded={sectionsExpanded}
+                      aria-label={
+                        sectionsExpanded ? "Collapse sections" : "Expand sections"
+                      }
+                      className="mr-3 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[#8f8f8f] transition-colors hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-white"
+                    >
+                      {sectionsExpanded ? (
+                        <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                {showChevron && sectionsExpanded && (
+                  <div className="mb-2 mt-1 space-y-0.5 pl-3.5">
+                    {sortedSections.map((sec) => {
+                      const isSelected = activeSection?.id === sec.id;
+                      return (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          onClick={() => jumpToSection(sec.id)}
+                          className={`block w-full truncate py-1 pl-5 pr-4 text-left text-[13.5px] leading-[1.45] transition-colors duration-[140ms] focus-visible:outline focus-visible:outline-1 focus-visible:outline-white focus-visible:outline-offset-[-1px] ${isSelected
+                            ? "font-medium text-white"
+                            : "text-[#8f8f8f] hover:text-white"
+                            }`}
+                        >
+                          {sec.heading}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </nav>
+
       {editable && (
-        <div className="flex flex-col gap-1.5 border-b border-stone-200 p-3">
+        <div className="space-y-1.5 border-t border-white/[0.1] px-4 py-3.5">
           <Button
             type="button"
-            variant="primary"
+            variant="ghost"
             size="sm"
-            className="w-full justify-start"
+            className="w-full justify-start rounded-[4px] border border-white/[0.12] bg-[#0c0c0c] text-[#e5e5e5] hover:border-white/[0.28] hover:bg-[#161616] hover:text-white"
             onClick={() => {
               setMobileRailOpen(false);
               setCreateDocOpen(true);
@@ -467,9 +574,9 @@ export function DocumentsWorkspace({
           </Button>
           <Button
             type="button"
-            variant="secondary"
+            variant="ghost"
             size="sm"
-            className="w-full justify-start"
+            className="w-full justify-start rounded-[4px] border border-transparent text-[#8f8f8f] hover:bg-white/[0.06] hover:text-white"
             onClick={() => {
               setMobileRailOpen(false);
               setImportOpen(true);
@@ -480,42 +587,6 @@ export function DocumentsWorkspace({
           </Button>
         </div>
       )}
-
-      <nav
-        className="flex-1 space-y-0.5 overflow-y-auto p-2"
-        aria-label="Documents list"
-      >
-        {docs.length === 0 ? (
-          <p className="px-2 py-4 text-xs text-zinc-500">No documents yet.</p>
-        ) : (
-          docs.map((item) => {
-            const isActive = item.id === activeDocId;
-            return (
-              <Link
-                key={item.id}
-                to={`/projects/${project.id}/docs/${item.id}`}
-                onClick={() => setMobileRailOpen(false)}
-                className={`block rounded-lg px-2.5 py-2 transition-colors ${
-                  isActive
-                    ? "bg-stone-100 text-zinc-900"
-                    : "text-zinc-600 hover:bg-stone-50 hover:text-zinc-900"
-                }`}
-              >
-                <span
-                  className={`block truncate text-sm ${
-                    isActive ? "font-medium" : "font-normal"
-                  }`}
-                >
-                  {item.title}
-                </span>
-                <span className="mt-0.5 block truncate font-mono text-xs text-zinc-500">
-                  {item.slug}
-                </span>
-              </Link>
-            );
-          })
-        )}
-      </nav>
     </div>
   );
 
@@ -538,10 +609,15 @@ export function DocumentsWorkspace({
       ? sortedSections[sortedSections.length - 1].position + 1
       : 0;
 
+  const toolbarBtnClass =
+    "h-7 rounded-[4px] border border-white/[0.12] bg-[#0c0c0c] px-2.5 text-xs text-[#d4d4d8] hover:border-white/[0.28] hover:bg-[#161616] hover:text-white";
+  const toolbarIconBtnClass =
+    "h-7 w-7 rounded-[4px] border border-white/[0.12] bg-[#0c0c0c] p-0 text-[#a1a1aa] hover:border-white/[0.28] hover:bg-[#161616] hover:text-white";
+
   return (
-    <div className="flex min-h-[calc(100vh-3.5rem)] min-w-0 flex-col lg:flex-row">
+    <div className="flex min-h-screen min-w-0 flex-col bg-black lg:flex-row">
       {/* Desktop left document rail */}
-      <aside className="hidden w-64 shrink-0 border-r border-stone-200 lg:flex lg:flex-col">
+      <aside className="hidden w-64 shrink-0 border-r border-white/[0.12] bg-black lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto">
         {railContent}
       </aside>
 
@@ -555,36 +631,36 @@ export function DocumentsWorkspace({
           }}
         >
           <div
-            className="fixed inset-0 bg-zinc-900/30"
+            className="fixed inset-0 bg-black/85 backdrop-blur-[2px]"
             onClick={() => setMobileRailOpen(false)}
           />
-          <aside className="relative z-50 flex h-full w-64 max-w-[82vw] flex-col border-r border-stone-200 bg-white">
+          <aside className="relative z-50 flex h-full w-64 max-w-[82vw] flex-col border-r border-white/[0.12] bg-black">
             {railContent}
           </aside>
         </div>
       )}
 
       {/* Main document surface */}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 bg-black">
         {/* Mobile document rail toggle bar */}
-        <div className="flex items-center justify-between gap-2 border-b border-stone-200 px-4 py-2.5 lg:hidden">
+        <div className="flex items-center justify-between gap-2 border-b border-white/[0.12] bg-black px-4 py-2.5 lg:hidden">
           <button
             type="button"
             onClick={() => setMobileRailOpen(true)}
             aria-label="Open documents list"
-            className="inline-flex h-8 items-center gap-2 rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-zinc-800 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+            className="inline-flex h-8 items-center gap-2 rounded-[4px] border border-white/[0.14] bg-[#0c0c0c] px-2.5 text-xs font-medium text-[#e5e5e5] hover:border-white/[0.28] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-white"
           >
-            <PanelLeft className="h-4 w-4 text-zinc-500" strokeWidth={1.5} />
+            <PanelLeft className="h-4 w-4 text-[#8f8f8f]" strokeWidth={1.5} />
             <span>Documents</span>
           </button>
           {activeDoc && (
-            <span className="truncate font-mono text-xs text-zinc-500">
+            <span className="truncate font-mono text-xs text-[#8f8f8f]">
               {activeDoc.slug}
             </span>
           )}
         </div>
 
-        <div className="mx-auto max-w-3xl px-4 py-6 sm:px-8 sm:py-8">
+        <div className="mx-auto max-w-[880px] px-6 py-8 sm:px-12 sm:py-12 lg:px-16">
           {actionError && (
             <AlertBanner
               tone="error"
@@ -639,68 +715,278 @@ export function DocumentsWorkspace({
               {docQuery.error.message}
             </AlertBanner>
           ) : activeDoc ? (
-            <div className="space-y-8">
-              <header className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-200 pb-5">
-                <div className="min-w-0">
-                  <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
-                    {activeDoc.title}
-                  </h1>
-                  <p className="mt-1 font-mono text-xs text-zinc-500">
-                    {activeDoc.slug}
-                  </p>
-                </div>
+            <div>
+              <header className="border-b border-white/[0.12] pb-5">
+                <h1 className="text-[36px] font-semibold leading-[1.08] tracking-[-0.035em] text-white sm:text-[46px]">
+                  {activeDoc.title}
+                </h1>
 
-                {editable && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setEditDocOpen(true)}
-                    >
-                      <Pencil className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                      Edit
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setDeleteDocOpen(true)}
-                      className="text-zinc-600 hover:bg-red-50 hover:text-red-700"
-                    >
-                      <Trash2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                      Delete
-                    </Button>
+                {(activeSection || editable) && (
+                  <div
+                    data-testid="doc-actions-bar"
+                    className="mt-5 flex flex-wrap items-center justify-between gap-2.5"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      {activeSection && (
+                        <>
+                          {sortedSections.length > 1 && (
+                            <select
+                              aria-label="Target section"
+                              value={activeSection.id}
+                              onChange={(e) => {
+                                const nextId = e.target.value;
+                                setSelectedSectionId(nextId);
+                              }}
+                              className="h-7 max-w-[210px] truncate rounded-[4px] border border-white/[0.14] bg-[#0c0c0c] px-2 text-xs text-[#e5e5e5] transition-colors hover:border-white/[0.28] focus:border-white/[0.4] focus-visible:outline focus-visible:outline-1 focus-visible:outline-white"
+                            >
+                              {sortedSections.map((sec) => (
+                                <option
+                                  key={sec.id}
+                                  value={sec.id}
+                                  className="bg-[#121212] text-white"
+                                >
+                                  {sec.heading}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+
+                          <span className="inline-flex h-7 items-center rounded-[4px] border border-white/[0.12] bg-[#0c0c0c] px-2 font-mono text-[11px] text-[#8f8f8f] tabular-nums">
+                            v{activeSection.version}
+                          </span>
+
+                          {editable ? (
+                            <button
+                              type="button"
+                              onClick={() => toggleSyncMutation.mutate(activeSection)}
+                              disabled={toggleSyncMutation.isPending}
+                              aria-label={`Toggle sync mode for ${activeSection.heading}`}
+                              title={
+                                activeSection.sync_mode === "auto"
+                                  ? "Switch to manual"
+                                  : "Switch to auto-synced"
+                              }
+                              className="inline-flex h-7 items-center rounded-[4px] border border-white/[0.12] bg-[#0c0c0c] px-2 transition-colors hover:border-white/[0.28] hover:bg-[#161616] focus-visible:outline focus-visible:outline-1 focus-visible:outline-white disabled:opacity-45"
+                            >
+                              <SyncModeDot mode={activeSection.sync_mode} />
+                            </button>
+                          ) : (
+                            <span className="inline-flex h-7 items-center rounded-[4px] border border-white/[0.1] px-2">
+                              <SyncModeDot mode={activeSection.sync_mode} />
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {activeSection && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`History for ${activeSection.heading}`}
+                          onClick={() => setHistorySection(activeSection)}
+                          className={toolbarBtnClass}
+                        >
+                          <History
+                            className="h-3.5 w-3.5"
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                          <span>History</span>
+                        </Button>
+                      )}
+
+                      {editable && (
+                        <>
+                          {activeSection && (
+                            <>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`Edit ${activeSection.heading}`}
+                                onClick={() => {
+                                  setEditingSectionId(activeSection.id);
+                                  const el = document.getElementById(
+                                    `section-${activeSection.id}`,
+                                  );
+                                  if (el && typeof el.scrollIntoView === "function") {
+                                    el.scrollIntoView({
+                                      behavior: "smooth",
+                                      block: "start",
+                                    });
+                                  }
+                                }}
+                                className={toolbarBtnClass}
+                              >
+                                <Pencil
+                                  className="h-3.5 w-3.5"
+                                  strokeWidth={1.5}
+                                  aria-hidden="true"
+                                />
+                                <span>Edit</span>
+                              </Button>
+
+                              {project.github_repo_url &&
+                                regenerateButton?.(project, activeSection)}
+
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`Move ${activeSection.heading} up`}
+                                title="Move section up"
+                                disabled={
+                                  activeSectionIndex <= 0 ||
+                                  reorderMutation.isPending
+                                }
+                                onClick={() =>
+                                  reorderMutation.mutate({
+                                    first: activeSection,
+                                    second: sortedSections[activeSectionIndex - 1],
+                                  })
+                                }
+                                className={toolbarIconBtnClass}
+                              >
+                                <ArrowUp
+                                  className="h-3.5 w-3.5"
+                                  strokeWidth={1.5}
+                                  aria-hidden="true"
+                                />
+                              </Button>
+
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`Move ${activeSection.heading} down`}
+                                title="Move section down"
+                                disabled={
+                                  activeSectionIndex < 0 ||
+                                  activeSectionIndex >= sortedSections.length - 1 ||
+                                  reorderMutation.isPending
+                                }
+                                onClick={() =>
+                                  reorderMutation.mutate({
+                                    first: activeSection,
+                                    second: sortedSections[activeSectionIndex + 1],
+                                  })
+                                }
+                                className={toolbarIconBtnClass}
+                              >
+                                <ArrowDown
+                                  className="h-3.5 w-3.5"
+                                  strokeWidth={1.5}
+                                  aria-hidden="true"
+                                />
+                              </Button>
+
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`Delete ${activeSection.heading}`}
+                                title="Delete section"
+                                onClick={() => setDeletingSection(activeSection)}
+                                className="h-7 w-7 rounded-[4px] border border-white/[0.12] bg-[#0c0c0c] p-0 text-[#a1a1aa] hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger-fg"
+                              >
+                                <Trash2
+                                  className="h-3.5 w-3.5"
+                                  strokeWidth={1.5}
+                                  aria-hidden="true"
+                                />
+                              </Button>
+                            </>
+                          )}
+
+                          <span
+                            className="mx-0.5 h-4 w-px bg-white/[0.12]"
+                            aria-hidden="true"
+                          />
+
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setCreateSectionOpen(true)}
+                            className={toolbarBtnClass}
+                          >
+                            <Plus
+                              className="h-3.5 w-3.5"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                            <span>Add section</span>
+                          </Button>
+
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-label="Edit document"
+                            title="Rename or edit document slug"
+                            onClick={() => setEditDocOpen(true)}
+                            className={toolbarIconBtnClass}
+                          >
+                            <Pencil
+                              className="h-3.5 w-3.5"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                          </Button>
+
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-label="Delete document"
+                            title="Delete document"
+                            onClick={() => setDeleteDocOpen(true)}
+                            className="h-7 w-7 rounded-[4px] border border-white/[0.12] bg-[#0c0c0c] p-0 text-[#a1a1aa] hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger-fg"
+                          >
+                            <Trash2
+                              className="h-3.5 w-3.5"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 )}
               </header>
 
               {sortedSections.length === 0 ? (
-                <EmptyState
-                  icon={<FileText className="h-7 w-7" strokeWidth={1.5} />}
-                  title="This document has no sections"
-                  description={
-                    editable
-                      ? "Add a section to start writing documentation."
-                      : "No sections have been written yet."
-                  }
-                  actions={
-                    editable ? (
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="sm"
-                        onClick={() => setCreateSectionOpen(true)}
-                      >
-                        <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                        Add section
-                      </Button>
-                    ) : undefined
-                  }
-                />
+                <div className="mt-9">
+                  <EmptyState
+                    icon={<FileText className="h-7 w-7" strokeWidth={1.5} />}
+                    title="This document has no sections"
+                    description={
+                      editable
+                        ? "Add a section to start writing documentation."
+                        : "No sections have been written yet."
+                    }
+                    actions={
+                      editable ? (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          onClick={() => setCreateSectionOpen(true)}
+                        >
+                          <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                          Add section
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                </div>
               ) : (
-                <div className="space-y-8">
-                  {sortedSections.map((sec, idx) => {
+                <div className="mt-9 space-y-12">
+                  {sortedSections.map((sec) => {
                     const isEditing = editingSectionId === sec.id;
                     const isHighlighted = highlightedSectionId === sec.id;
 
@@ -708,11 +994,7 @@ export function DocumentsWorkspace({
                       <article
                         key={sec.id}
                         id={`section-${sec.id}`}
-                        className={`scroll-mt-6 rounded-xl transition-colors ${
-                          isHighlighted
-                            ? "bg-teal-50/30 ring-2 ring-teal-700/40 p-3 -mx-3"
-                            : ""
-                        }`}
+                        className="scroll-mt-20"
                       >
                         {isEditing ? (
                           <SectionEditor
@@ -723,157 +1005,41 @@ export function DocumentsWorkspace({
                             onSaved={() => setEditingSectionId(null)}
                           />
                         ) : (
-                          <div className="space-y-3">
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                          <div>
+                            <div
+                              className={`group relative mb-4 flex items-center gap-2 ${isHighlighted
+                                ? "border-l-2 border-white pl-3 -ml-3.5"
+                                : ""
+                                }`}
+                            >
+                              <a
+                                href={`#section-${sec.id}`}
+                                onClick={() => setSelectedSectionId(sec.id)}
+                                aria-label={`Link to ${sec.heading}`}
+                                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[#555555] transition-colors hover:text-[#cccccc] sm:-ml-8"
+                              >
+                                <Link2
+                                  className="h-4 w-4"
+                                  strokeWidth={1.75}
+                                  aria-hidden="true"
+                                />
+                              </a>
+                              <div
+                                onClick={() => setSelectedSectionId(sec.id)}
+                                className="cursor-pointer"
+                              >
                                 <SectionHeading level={sec.heading_level}>
                                   {sec.heading}
                                 </SectionHeading>
-                                <Badge tone="neutral" className="tabular-nums">
-                                  v{sec.version}
-                                </Badge>
-                                {editable ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleSyncMutation.mutate(sec)}
-                                    disabled={toggleSyncMutation.isPending}
-                                    aria-label={`Toggle sync mode for ${sec.heading}`}
-                                    title={
-                                      sec.sync_mode === "auto"
-                                        ? "Switch to manual"
-                                        : "Switch to auto-synced"
-                                    }
-                                    className="inline-flex items-center rounded-md border border-stone-200 bg-white px-2 py-0.5 transition-colors hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 disabled:opacity-50"
-                                  >
-                                    <SyncModeDot mode={sec.sync_mode} />
-                                  </button>
-                                ) : (
-                                  <SyncModeDot mode={sec.sync_mode} />
-                                )}
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-1">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  aria-label={`History for ${sec.heading}`}
-                                  onClick={() => setHistorySection(sec)}
-                                >
-                                  <History
-                                    className="h-4 w-4"
-                                    strokeWidth={1.5}
-                                    aria-hidden="true"
-                                  />
-                                  <span className="hidden sm:inline">History</span>
-                                </Button>
-
-                                {editable && (
-                                  <>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="sm"
-                                      aria-label={`Edit ${sec.heading}`}
-                                      onClick={() => setEditingSectionId(sec.id)}
-                                    >
-                                      <Pencil
-                                        className="h-4 w-4"
-                                        strokeWidth={1.5}
-                                        aria-hidden="true"
-                                      />
-                                      <span className="hidden sm:inline">Edit</span>
-                                    </Button>
-
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="sm"
-                                      aria-label={`Move ${sec.heading} up`}
-                                      disabled={
-                                        idx === 0 || reorderMutation.isPending
-                                      }
-                                      onClick={() =>
-                                        reorderMutation.mutate({
-                                          first: sec,
-                                          second: sortedSections[idx - 1],
-                                        })
-                                      }
-                                    >
-                                      <ArrowUp
-                                        className="h-4 w-4"
-                                        strokeWidth={1.5}
-                                        aria-hidden="true"
-                                      />
-                                    </Button>
-
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="sm"
-                                      aria-label={`Move ${sec.heading} down`}
-                                      disabled={
-                                        idx === sortedSections.length - 1 ||
-                                        reorderMutation.isPending
-                                      }
-                                      onClick={() =>
-                                        reorderMutation.mutate({
-                                          first: sec,
-                                          second: sortedSections[idx + 1],
-                                        })
-                                      }
-                                    >
-                                      <ArrowDown
-                                        className="h-4 w-4"
-                                        strokeWidth={1.5}
-                                        aria-hidden="true"
-                                      />
-                                    </Button>
-
-                                    {project.github_repo_url &&
-                                      regenerateButton?.(project, sec)}
-
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="sm"
-                                      aria-label={`Delete ${sec.heading}`}
-                                      onClick={() => setDeletingSection(sec)}
-                                      className="text-zinc-500 hover:bg-red-50 hover:text-red-700"
-                                    >
-                                      <Trash2
-                                        className="h-4 w-4"
-                                        strokeWidth={1.5}
-                                        aria-hidden="true"
-                                      />
-                                    </Button>
-                                  </>
-                                )}
                               </div>
                             </div>
 
-                            <div className="pt-1">
-                              <SafeMarkdown content={sec.content} />
-                            </div>
+                            <SafeMarkdown content={sec.content} />
                           </div>
                         )}
                       </article>
                     );
                   })}
-
-                  {editable && (
-                    <div className="border-t border-stone-200 pt-5">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setCreateSectionOpen(true)}
-                      >
-                        <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                        Add section
-                      </Button>
-                    </div>
-                  )}
                 </div>
               )}
             </div>

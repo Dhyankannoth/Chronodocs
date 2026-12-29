@@ -26,6 +26,7 @@ import {
   AlertBanner,
   Badge,
   Button,
+  DS_CARD,
   EmptyState,
   Spinner,
   SyncModeDot,
@@ -193,10 +194,15 @@ export function PendingUpdatesPage() {
   const updates = updatesQuery.data ?? [];
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 md:px-10">
       <div className="flex flex-col gap-1">
-        <h1 className="text-lg font-semibold text-zinc-900">Pending updates</h1>
-        <p className="text-sm text-zinc-600">
+        <p className="text-[11px] font-normal uppercase tracking-[0.22em] text-ink-muted">
+          Review Queue
+        </p>
+        <h1 className="mt-1 text-[32px] leading-[1.1] font-medium tracking-[-0.045em] text-ink-display">
+          Pending updates
+        </h1>
+        <p className="text-[13px] text-ink-secondary">
           Review proposed documentation changes from commits and section
           regenerations before applying them.
         </p>
@@ -205,7 +211,7 @@ export function PendingUpdatesPage() {
       <div
         role="tablist"
         aria-label="Filter updates by status"
-        className="mt-5 flex gap-1 overflow-x-auto border-b border-stone-200"
+        className="mt-6 flex gap-1 overflow-x-auto border-b border-hairline"
       >
         {STATUS_TABS.map((tab) => {
           const active = status === tab.value;
@@ -219,10 +225,10 @@ export function PendingUpdatesPage() {
                 setStatus(tab.value);
                 setNotice(null);
               }}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 ${
+              className={`-mb-px border-b-2 px-3 py-2 text-[13px] whitespace-nowrap transition-[border-color,color] duration-[140ms] ease-signature focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-[-2px] ${
                 active
-                  ? "border-teal-700 font-medium text-zinc-900"
-                  : "border-transparent text-zinc-600 hover:border-stone-300 hover:text-zinc-900"
+                  ? "border-accent-teal-solid font-medium text-ink-display"
+                  : "border-transparent text-ink-secondary hover:border-hairline-strong hover:text-ink-display"
               }`}
             >
               {tab.label}
@@ -278,20 +284,20 @@ export function PendingUpdatesPage() {
               return (
                 <article
                   key={update.id}
-                  className="min-w-0 rounded-xl border border-stone-200 bg-white p-4 sm:p-5"
+                  className={`min-w-0 ${DS_CARD} p-4 sm:p-5`}
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           to={`/projects/${project.id}/docs/${update.document_id}#section-${update.section_id}`}
-                          className="inline-flex min-w-0 items-center gap-1 text-sm font-semibold text-zinc-900 hover:text-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 rounded"
+                          className="inline-flex min-w-0 items-center gap-1 rounded-ui-sm text-[15px] font-medium tracking-[-0.02em] text-ink-display transition-colors hover:text-ink-link focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
                         >
                           <span className="truncate">
                             {update.section_heading}
                           </span>
                           <ArrowUpRight
-                            className="h-3.5 w-3.5 shrink-0 text-zinc-400"
+                            className="h-3.5 w-3.5 shrink-0 text-ink-muted"
                             strokeWidth={1.5}
                             aria-hidden="true"
                           />
@@ -306,7 +312,7 @@ export function PendingUpdatesPage() {
                               strokeWidth={1.5}
                               aria-hidden="true"
                             />
-                            <span className="tabular-nums">
+                            <span className="font-mono tabular-nums">
                               Base v{update.base_version} vs current v
                               {update.current_version}
                             </span>
@@ -314,20 +320,20 @@ export function PendingUpdatesPage() {
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-600">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
                         <SyncModeDot mode={update.sync_mode} />
                         <span
-                          className="inline-flex items-center gap-1 font-mono text-zinc-700"
+                          className="inline-flex items-center gap-1 font-mono text-ink-secondary tabular-nums"
                           title={update.commit_sha}
                         >
                           <GitCommitHorizontal
-                            className="h-3.5 w-3.5 text-zinc-400"
+                            className="h-3.5 w-3.5 text-ink-muted"
                             strokeWidth={1.5}
                             aria-hidden="true"
                           />
                           {formatShortSha(update.commit_sha)}
                         </span>
-                        <span className="tabular-nums">
+                        <span className="font-mono tabular-nums">
                           Base v{update.base_version} · Current v
                           {update.current_version}
                         </span>
@@ -343,7 +349,7 @@ export function PendingUpdatesPage() {
                     {editable && update.status === "pending" && (
                       <div className="flex shrink-0 items-center gap-2">
                         <Button
-                          variant="primary"
+                          variant="teal"
                           size="sm"
                           loading={isApproving}
                           disabled={isBusy}
@@ -382,12 +388,12 @@ export function PendingUpdatesPage() {
                         <p>{cardError.message}</p>
                         {cardError.isConflict &&
                           cardError.conflict?.current_content && (
-                            <div className="mt-2.5 overflow-hidden rounded-md border border-amber-300/70 bg-white">
-                              <div className="border-b border-amber-200 bg-amber-50/70 px-2.5 py-1 text-xs font-medium text-amber-900 tabular-nums">
+                            <div className="mt-2.5 overflow-hidden rounded-ui-sm border border-status-warning-border bg-layer-1">
+                              <div className="border-b border-status-warning-border bg-status-warning-bg px-2.5 py-1 font-mono text-xs font-medium text-status-warning-fg tabular-nums">
                                 Current section content (v
                                 {cardError.conflict.current_version})
                               </div>
-                              <pre className="overflow-x-auto px-2.5 py-2 font-mono text-xs leading-5 text-zinc-800 whitespace-pre">
+                              <pre className="overflow-x-auto px-2.5 py-2 font-mono text-xs leading-5 text-ink-body whitespace-pre">
                                 {cardError.conflict.current_content}
                               </pre>
                             </div>
@@ -408,7 +414,7 @@ export function PendingUpdatesPage() {
                             >
                               Force approve
                             </Button>
-                            <span className="text-xs text-amber-900/90">
+                            <span className="text-xs text-ink-body">
                               Overwrites the current section version with this
                               proposal.
                             </span>
@@ -426,7 +432,7 @@ export function PendingUpdatesPage() {
                   </div>
 
                   {update.reviewed_at && (
-                    <p className="mt-3 text-xs text-zinc-500">
+                    <p className="mt-3 text-xs text-ink-muted">
                       Reviewed{" "}
                       <time
                         dateTime={update.reviewed_at}

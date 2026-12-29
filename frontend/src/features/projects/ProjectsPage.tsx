@@ -1,25 +1,31 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowUpRight,
   FileText,
+  FolderGit2,
   FolderKanban,
   GitBranch,
   GitCommitHorizontal,
-  GitPullRequestDraft,
   Plus,
-  Settings,
 } from "lucide-react";
 import {
   ApiError,
   createProject,
   importDocumentsFromGitHub,
   inspectRepo,
+  listDocuments,
+  listPendingUpdates,
   listProjects,
   triggerGeneration,
 } from "../../api/client";
 import { queryKeys } from "../../api/queryKeys";
-import type { ProjectCreate, ProjectOut, RepoInspectOut } from "../../api/types";
+import type {
+  ProjectCreate,
+  ProjectOut,
+  RepoInspectOut,
+} from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import {
   LinkGitHubModal,
@@ -32,8 +38,8 @@ import {
 import { formatShortSha } from "../../lib/rbac";
 import {
   AlertBanner,
-  Badge,
   Button,
+  DS_INPUT,
   EmptyState,
   Modal,
   Spinner,
@@ -95,7 +101,6 @@ export function ProjectsPage() {
   const [defaultBranch, setDefaultBranch] = useState("main");
   const [formError, setFormError] = useState<string | null>(null);
 
-  // GitHub link / repo inspection flow state
   const [linkModalIntent, setLinkModalIntent] = useState<PendingGitHubIntent | null>(null);
   const [inspection, setInspection] = useState<RepoInspectOut | null>(null);
   const [generateDocsChecked, setGenerateDocsChecked] = useState(true);
@@ -111,6 +116,24 @@ export function ProjectsPage() {
   const projectsQuery = useQuery({
     queryKey: queryKeys.projects,
     queryFn: listProjects,
+  });
+
+  const projectsList = projectsQuery.data ?? [];
+
+  const docQueries = useQueries({
+    queries: projectsList.map((project) => ({
+      queryKey: queryKeys.documents(project.id),
+      queryFn: () => listDocuments(project.id),
+      staleTime: 30_000,
+    })),
+  });
+
+  const pendingQueries = useQueries({
+    queries: projectsList.map((project) => ({
+      queryKey: queryKeys.pendingUpdates(project.id, "pending"),
+      queryFn: () => listPendingUpdates(project.id, "pending"),
+      staleTime: 30_000,
+    })),
   });
 
   const createMutation = useMutation({
@@ -200,7 +223,11 @@ export function ProjectsPage() {
           canImportRepoDocs,
         });
       } else {
-        if (err instanceof ApiError && err.status === 400 && err.message.toLowerCase().includes("link a github")) {
+        if (
+          err instanceof ApiError &&
+          err.status === 400 &&
+          err.message.toLowerCase().includes("link a github")
+        ) {
           await refetchUser();
           if (user) {
             setModalOpen(false);
@@ -247,7 +274,11 @@ export function ProjectsPage() {
       await finalizeRepoProject(payload, "generate", false);
     } catch (err) {
       setResumeStatus(null);
-      if (err instanceof ApiError && err.status === 400 && err.message.toLowerCase().includes("link a github")) {
+      if (
+        err instanceof ApiError &&
+        err.status === 400 &&
+        err.message.toLowerCase().includes("link a github")
+      ) {
         await refetchUser();
         if (user) {
           setModalOpen(false);
@@ -271,7 +302,6 @@ export function ProjectsPage() {
     if (!user || resumingRef.current) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("linked") !== "github") return;
-
     if (!user.linked_providers.includes("github")) return;
 
     const intent = consumePendingGitHubIntent(user.id, "create_with_repo");
@@ -322,7 +352,9 @@ export function ProjectsPage() {
     }
 
     if (!isValidGitHubRepoUrl(trimmedRepo)) {
-      setFormError("GitHub repository URL must look like https://github.com/<owner>/<repo>.");
+      setFormError(
+        "GitHub repository URL must look like https://github.com/<owner>/<repo>.",
+      );
       return;
     }
 
@@ -367,7 +399,9 @@ export function ProjectsPage() {
     try {
       await triggerGeneration(partialFailure.project.id);
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.jobs(partialFailure.project.id) }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.jobs(partialFailure.project.id),
+        }),
         queryClient.invalidateQueries({ queryKey: queryKeys.me }),
         queryClient.invalidateQueries({ queryKey: queryKeys.usageAll }),
       ]);
@@ -405,24 +439,24 @@ export function ProjectsPage() {
     }
   }
 
-  const projects = projectsQuery.data ?? [];
+  const projects = projectsList;
   const activeCount = projects.length;
   const atProjectCap = activeCount >= MAX_ACTIVE_PROJECTS;
   const busy = createMutation.isPending || isInspecting || isFinalizingRepo;
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8 md:px-10">
-      <div className="flex flex-col gap-4 border-b border-stone-200 pb-5 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8">
+      <div className="flex flex-col gap-4 border-b border-hairline pb-8 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
+          <h1 className="text-[36px] leading-[1.1] font-medium tracking-[-0.04em] text-ink-display">
             Projects
           </h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-zinc-600">
-            <span className="tabular-nums">
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="font-mono text-xs text-ink-secondary tabular-nums">
               {activeCount} / {MAX_ACTIVE_PROJECTS} active projects
             </span>
             {atProjectCap && !projectsQuery.isLoading && (
-              <span className="text-xs text-amber-800">
+              <span className="text-xs text-status-warning-fg">
                 Project limit reached. Delete a project to create another.
               </span>
             )}
@@ -440,7 +474,7 @@ export function ProjectsPage() {
       </div>
 
       {partialFailure && (
-        <div className="mt-5">
+        <div className="mt-6">
           <AlertBanner
             tone="warning"
             title={`Project "${partialFailure.project.name}" was created, but documentation setup did not complete`}
@@ -482,125 +516,188 @@ export function ProjectsPage() {
         </div>
       )}
 
-      <div className="mt-6">
+      <div className="mt-8">
         {projectsQuery.isLoading ? (
-          <Spinner label="Loading projects" />
+          <div className="usage-bento-card p-8">
+            <Spinner label="Loading projects" />
+          </div>
         ) : projectsQuery.isError ? (
           <AlertBanner tone="error" title="Could not load projects">
             {projectsQuery.error.message}
           </AlertBanner>
         ) : projects.length === 0 ? (
           <EmptyState
-            icon={<FolderKanban className="h-8 w-8" strokeWidth={1.5} />}
+            icon={<FolderKanban className="h-5 w-5" strokeWidth={1.5} />}
             title="No projects yet"
-            description="Create a project to import Markdown documentation or connect a GitHub repository for automated sync updates."
+            description="Connect a GitHub repository for commit-driven doc sync or start from Markdown imports"
             actions={
               <Button variant="primary" onClick={openModal}>
                 <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                <span>New project</span>
+                <span>Create first project</span>
               </Button>
             }
           />
         ) : (
-          <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-stone-200 bg-stone-50/70 text-xs font-medium text-zinc-500">
-                    <th className="px-5 py-3 font-medium">Project</th>
-                    <th className="px-4 py-3 font-medium">Repository</th>
-                    <th className="px-4 py-3 font-medium">Branch</th>
-                    <th className="px-4 py-3 font-medium">Last commit</th>
-                    <th className="px-5 py-3 text-right font-medium">Links</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {projects.map((project) => (
-                    <tr
-                      key={project.id}
-                      className="transition-colors hover:bg-stone-50/60"
-                    >
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <Link
-                            to={`/projects/${project.id}/docs`}
-                            className="font-medium text-zinc-900 hover:text-teal-700"
-                          >
-                            {project.name}
-                          </Link>
-                          <Badge tone={project.role === "owner" ? "teal" : "neutral"}>
-                            {project.role}
-                          </Badge>
-                        </div>
-                      </td>
-                      <td className="max-w-[240px] px-4 py-3.5">
-                        {project.github_repo_url ? (
-                          <a
-                            href={project.github_repo_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="block truncate font-mono text-xs text-zinc-600 hover:text-zinc-900 hover:underline"
-                            title={project.github_repo_url}
-                          >
-                            {repoDisplayLabel(project.github_repo_url)}
-                          </a>
-                        ) : (
-                          <span className="text-xs text-zinc-500">Markdown only</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span className="inline-flex items-center gap-1 font-mono text-xs text-zinc-700">
-                          <GitBranch
-                            className="h-3.5 w-3.5 text-zinc-400"
-                            strokeWidth={1.5}
-                            aria-hidden="true"
-                          />
-                          {project.default_branch}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+            {projects.map((project, index) => {
+              const docQuery = docQueries[index];
+              const pendingQuery = pendingQueries[index];
+
+              const docCount = docQuery?.isSuccess ? docQuery.data.length : undefined;
+              const pendingCount = pendingQuery?.data?.length ?? 0;
+
+              return (
+                <article
+                  key={project.id}
+                  className="usage-bento-card usage-bento-card-interactive group flex min-w-0 flex-col justify-between overflow-hidden transition-[background-color,border-color] duration-[150ms] ease-signature"
+                >
+                  <div className="p-6">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
                         <span
-                          className="inline-flex items-center gap-1 font-mono text-xs text-zinc-600"
-                          title={project.last_synced_commit_sha ?? undefined}
+                          className={`h-2 w-2 shrink-0 rounded-full ${
+                            project.github_repo_url
+                              ? "bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.65)]"
+                              : "bg-slate-500"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <Link
+                          to={`/projects/${project.id}/docs`}
+                          className="truncate text-base leading-6 font-medium text-white transition-colors duration-[150ms] hover:text-sky-300 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
                         >
-                          <GitCommitHorizontal
-                            className="h-3.5 w-3.5 text-zinc-400"
+                          {project.name}
+                        </Link>
+                      </div>
+                      <span className="usage-bento-pill shrink-0 rounded-full px-3 py-1 font-mono text-xs text-slate-300">
+                        {project.role}
+                      </span>
+                    </div>
+
+                    <div className="mt-3.5 min-w-0 text-xs text-slate-300">
+                      {project.github_repo_url ? (
+                        <a
+                          href={project.github_repo_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex max-w-full min-w-0 items-center gap-2 font-mono text-slate-200 transition-colors duration-[150ms] hover:text-sky-300 hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
+                          title={project.github_repo_url}
+                        >
+                          <FolderGit2
+                            className="h-4 w-4 shrink-0 text-slate-400"
                             strokeWidth={1.5}
                             aria-hidden="true"
                           />
-                          {formatShortSha(project.last_synced_commit_sha)}
+                          <span className="truncate">
+                            {repoDisplayLabel(project.github_repo_url)}
+                          </span>
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-2 text-slate-400">
+                          <FileText
+                            className="h-4 w-4 shrink-0"
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                          <span>Markdown only</span>
                         </span>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center justify-end gap-1">
-                          <Link
-                            to={`/projects/${project.id}/docs`}
-                            className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-zinc-600 transition-colors hover:bg-stone-100 hover:text-zinc-900"
-                          >
-                            <FileText className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                            <span>Docs</span>
-                          </Link>
-                          <Link
-                            to={`/projects/${project.id}/updates`}
-                            className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-zinc-600 transition-colors hover:bg-stone-100 hover:text-zinc-900"
-                          >
-                            <GitPullRequestDraft className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                            <span>Updates</span>
-                          </Link>
-                          <Link
-                            to={`/projects/${project.id}/settings`}
-                            className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-zinc-600 transition-colors hover:bg-stone-100 hover:text-zinc-900"
-                          >
-                            <Settings className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                            <span>Settings</span>
-                          </Link>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      )}
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-xs text-slate-400 tabular-nums">
+                      <span className="inline-flex min-w-0 items-center gap-2">
+                        <GitBranch
+                          className="h-4 w-4 shrink-0"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{project.default_branch}</span>
+                      </span>
+                      <span
+                        className="inline-flex items-center gap-2"
+                        title={project.last_synced_commit_sha ?? undefined}
+                      >
+                        <GitCommitHorizontal
+                          className="h-4 w-4 shrink-0"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                        <span>{formatShortSha(project.last_synced_commit_sha)}</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 border-t border-white/[0.08] px-6 py-4 text-xs">
+                    <div className="flex min-w-0 items-center gap-4 font-mono tabular-nums">
+                      <span className="text-slate-300">
+                        {docCount === undefined
+                          ? "— docs"
+                          : `${docCount} ${docCount === 1 ? "doc" : "docs"}`}
+                      </span>
+                      {pendingCount > 0 && (
+                        <Link
+                          to={`/projects/${project.id}/updates`}
+                          className="inline-flex items-center gap-1.5 truncate text-sky-300 transition-colors duration-[150ms] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan"
+                        >
+                          <span
+                            className="h-1.5 w-1.5 rounded-full bg-sky-400"
+                            aria-hidden="true"
+                          />
+                          <span>{pendingCount} pending</span>
+                        </Link>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-4">
+                      <Link
+                        to={`/projects/${project.id}/settings`}
+                        aria-label={`Settings for ${project.name}`}
+                        className="text-slate-400 transition-colors duration-[150ms] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan"
+                      >
+                        Settings
+                      </Link>
+                      <Link
+                        to={`/projects/${project.id}/docs`}
+                        className="inline-flex items-center gap-1 font-medium text-sky-300 transition-colors duration-[150ms] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan"
+                      >
+                        <span>Open</span>
+                        <ArrowUpRight
+                          className="h-4 w-4 transition-transform duration-[150ms] ease-signature group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+
+            {activeCount === 1 && (
+              <button
+                type="button"
+                onClick={openModal}
+                className="usage-bento-card-dashed group flex min-h-[180px] flex-col justify-between p-6 text-left transition-[background-color,border-color] duration-[150ms] ease-signature focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-base leading-6 font-medium text-white">
+                      Add project
+                    </span>
+                    <span className="usage-bento-pill rounded-full px-3 py-1 font-mono text-xs text-slate-400 tabular-nums">
+                      Slot 2 of {MAX_ACTIVE_PROJECTS}
+                    </span>
+                  </div>
+                  <p className="mt-3 text-xs leading-5 text-slate-400">
+                    Connect a GitHub repository or start from Markdown
+                  </p>
+                </div>
+                <div className="mt-5 flex items-center justify-between border-t border-white/[0.08] pt-4 text-xs font-medium text-slate-300 transition-colors duration-[150ms] group-hover:text-sky-300">
+                  <span>Create project</span>
+                  <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                </div>
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -610,8 +707,8 @@ export function ProjectsPage() {
         title={inspection ? "Existing documentation found" : "New project"}
         description={
           inspection
-            ? "Choose whether to generate fresh AI documentation or import the repository's Markdown files."
-            : "Start with Markdown documentation or connect a GitHub repository."
+            ? "Choose whether to generate fresh AI documentation or import the repository's Markdown files"
+            : "Start with Markdown documentation or connect a GitHub repository"
         }
         onClose={closeModal}
       >
@@ -641,7 +738,7 @@ export function ProjectsPage() {
             <div>
               <label
                 htmlFor="new-project-name"
-                className="block text-xs font-medium text-zinc-700"
+                className="block text-xs font-medium text-ink-secondary"
               >
                 Project name
               </label>
@@ -654,16 +751,17 @@ export function ProjectsPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Atlas API"
-                className="mt-1.5 h-9 w-full rounded-lg border border-stone-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:bg-stone-50"
+                className={`mt-2 ${DS_INPUT} disabled:opacity-50`}
               />
             </div>
 
             <div>
               <label
                 htmlFor="new-project-repo"
-                className="block text-xs font-medium text-zinc-700"
+                className="block text-xs font-medium text-ink-secondary"
               >
-                GitHub repository URL <span className="font-normal text-zinc-400">(optional)</span>
+                GitHub repository URL{" "}
+                <span className="font-normal text-ink-muted">(optional)</span>
               </label>
               <input
                 id="new-project-repo"
@@ -672,17 +770,17 @@ export function ProjectsPage() {
                 value={repoUrl}
                 onChange={(e) => setRepoUrl(e.target.value)}
                 placeholder="https://github.com/org/repo"
-                className="mt-1.5 h-9 w-full rounded-lg border border-stone-200 bg-white px-3 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:bg-stone-50"
+                className={`mt-2 ${DS_INPUT} font-mono text-xs disabled:opacity-50`}
               />
-              <p className="mt-1 text-xs text-zinc-500">
-                Leave blank to use Chronodoc with Markdown imports only.
+              <p className="mt-2 text-xs text-ink-muted">
+                Leave blank to use Chronodoc with Markdown imports only
               </p>
             </div>
 
             <div>
               <label
                 htmlFor="new-project-branch"
-                className="block text-xs font-medium text-zinc-700"
+                className="block text-xs font-medium text-ink-secondary"
               >
                 Default branch
               </label>
@@ -693,11 +791,11 @@ export function ProjectsPage() {
                 value={defaultBranch}
                 onChange={(e) => setDefaultBranch(e.target.value)}
                 placeholder="main"
-                className="mt-1.5 h-9 w-full rounded-lg border border-stone-200 bg-white px-3 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:bg-stone-50"
+                className={`mt-2 ${DS_INPUT} font-mono text-xs disabled:opacity-50`}
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-stone-100 pt-4">
+            <div className="flex items-center justify-end gap-2 border-t border-hairline-subtle pt-4">
               <Button variant="secondary" onClick={closeModal} disabled={busy}>
                 Cancel
               </Button>

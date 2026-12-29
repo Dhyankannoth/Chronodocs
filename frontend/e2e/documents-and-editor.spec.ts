@@ -132,7 +132,7 @@ test.describe("Documents, Markdown Import, XSS Safety, OCC Conflicts, and Revisi
       page.getByText("Use short-lived OAuth2 bearer tokens with PKCE."),
     ).toBeVisible();
     await expect(
-      page.locator(`#section-${IDS.section1}`).getByText("v3"),
+      page.getByTestId("doc-actions-bar").getByText("v3", { exact: true }),
     ).toBeVisible();
 
     // Create a blank document and add a section
@@ -201,7 +201,7 @@ test.describe("Documents, Markdown Import, XSS Safety, OCC Conflicts, and Revisi
     await expect(conflictDialog).toHaveCount(0);
     await expect(page.getByText(userDraft)).toBeVisible();
     await expect(
-      page.locator(`#section-${IDS.section1}`).getByText("v6"),
+      page.getByTestId("doc-actions-bar").getByText("v6", { exact: true }),
     ).toBeVisible();
   });
 
@@ -244,5 +244,102 @@ test.describe("Documents, Markdown Import, XSS Safety, OCC Conflicts, and Revisi
         "Use an API key header on every request.",
       ),
     ).toBeVisible();
+  });
+
+  test("renders Mermaid diagrams, toggles source view, and handles invalid syntax safely", async ({
+    page,
+  }) => {
+    const markdownWithMermaid = [
+      "Architecture overview:",
+      "",
+      "```mermaid",
+      "flowchart LR",
+      "  A[Push] --> B[Webhook]",
+      '  click A "javascript:alert(1)"',
+      "```",
+      "",
+      "Broken example:",
+      "",
+      "```mermaid",
+      "flowchart LR",
+      "  A --> ??? [broken",
+      "```",
+    ].join("\n");
+
+    const mock = await setupMockApi(page, {
+      projectCount: 1,
+      sections: [
+        {
+          id: IDS.section1,
+          document_id: IDS.doc1,
+          project_id: IDS.project1,
+          heading: "System Flow",
+          heading_level: 2,
+          position: 0,
+          content: markdownWithMermaid,
+          sync_mode: "auto",
+          version: 1,
+          updated_at: "2026-12-20T09:15:00Z",
+        },
+      ],
+    });
+
+    await page.goto(`/projects/${IDS.project1}/docs/${IDS.doc1}`);
+    await expect(
+      page.getByRole("heading", { name: "System Flow" }),
+    ).toBeVisible();
+
+    const figures = page.locator("[data-mermaid-diagram='true']");
+    await expect(figures).toHaveCount(2);
+
+    const validFigure = figures.nth(0);
+    const validSvg = validFigure.locator(".mermaid-diagram svg");
+    await expect(validSvg).toBeVisible();
+    const box = await validSvg.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThan(0);
+    expect(box!.height).toBeGreaterThan(0);
+
+    // Toggle Source -> Diagram
+    await validFigure.getByRole("button", { name: "Source" }).click();
+    await expect(validFigure.locator("pre.mermaid-source")).toContainText(
+      "flowchart LR",
+    );
+    await validFigure.getByRole("button", { name: "Diagram" }).click();
+    await expect(validSvg).toBeVisible();
+
+    // Invalid diagram fallback
+    const invalidFigure = figures.nth(1);
+    await expect(invalidFigure.getByText("Diagram syntax error")).toBeVisible();
+    await expect(invalidFigure.locator("pre.mermaid-source")).toContainText(
+      "A --> ??? [broken",
+    );
+
+    const audit = await page.evaluate(() => {
+      const proseNodes = Array.from(document.querySelectorAll(".md-prose"));
+      let scriptCount = 0;
+      let jsHrefCount = 0;
+
+      for (const root of proseNodes) {
+        scriptCount += root.querySelectorAll("script").length;
+        for (const link of Array.from(root.querySelectorAll("a"))) {
+          const href = (link.getAttribute("href") ?? "").trim().toLowerCase();
+          if (href.startsWith("javascript:")) {
+            jsHrefCount += 1;
+          }
+        }
+      }
+
+      return {
+        xssGlobal: (window as unknown as { __xss?: unknown }).__xss,
+        scriptCount,
+        jsHrefCount,
+      };
+    });
+
+    expect(audit.xssGlobal).toBeUndefined();
+    expect(audit.scriptCount).toBe(0);
+    expect(audit.jsHrefCount).toBe(0);
+    mock.assertNoPageErrors();
   });
 });

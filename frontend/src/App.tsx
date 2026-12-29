@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { GlobalShell, ProjectShell } from "./components/AppShell";
 import { AlertBanner, Spinner } from "./components/ui";
 import { AccountSettingsPage, LoginPage } from "./features/auth";
+import { LandingPage } from "./pages/LandingPage";
 import { DocumentsWorkspace } from "./features/documents";
 import {
   GenerateDocsButton,
@@ -32,7 +33,7 @@ function RequireAuth() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-100">
+      <div className="flex min-h-screen items-center justify-center bg-layer-0 text-ink-body">
         <Spinner label="Checking session" />
       </div>
     );
@@ -40,7 +41,7 @@ function RequireAuth() {
 
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-100 p-6">
+      <div className="flex min-h-screen items-center justify-center bg-layer-0 p-6 text-ink-body">
         <div className="w-full max-w-md">
           <AlertBanner tone="error" title="Could not reach Chronodoc API">
             {error.message}
@@ -84,11 +85,11 @@ export default function App() {
       <AuthProvider>
         <BrowserRouter>
           <Routes>
+            <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
 
             <Route element={<RequireAuth />}>
               <Route element={<GlobalShell />}>
-                <Route path="/" element={<Navigate to="/projects" replace />} />
                 <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/usage" element={<UsageDashboardPage />} />
                 <Route path="/settings" element={<AccountSettingsPage />} />

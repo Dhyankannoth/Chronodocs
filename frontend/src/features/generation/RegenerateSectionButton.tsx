@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, RefreshCw } from "lucide-react";
@@ -35,6 +35,11 @@ export function RegenerateSectionButton({
   const [createdUpdate, setCreatedUpdate] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    setCreatedUpdate(false);
+    setErrorMsg(null);
+  }, [section.id]);
+
   const mutation = useMutation({
     mutationFn: () => regenerateSection(project.id, section.id),
     onMutate: () => {
@@ -61,12 +66,13 @@ export function RegenerateSectionButton({
   }
 
   return (
-    <div className="flex flex-col items-start gap-2">
+    <div className="inline-flex flex-wrap items-center gap-2">
       <Button
-        variant="secondary"
+        variant="ghost"
         size="sm"
         loading={mutation.isPending}
         onClick={() => mutation.mutate()}
+        className="h-7 rounded-[4px] border border-white/[0.12] bg-[#0c0c0c] px-2.5 text-xs text-[#d4d4d8] hover:border-white/[0.28] hover:bg-[#161616] hover:text-white"
       >
         {!mutation.isPending && (
           <RefreshCw
@@ -81,7 +87,7 @@ export function RegenerateSectionButton({
       {createdUpdate && (
         <div
           role="status"
-          className="inline-flex flex-wrap items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs text-emerald-900"
+          className="inline-flex flex-wrap items-center gap-1.5 rounded-ui-sm border border-status-success-border bg-status-success-bg px-2.5 py-1 text-xs text-status-success-fg"
         >
           <CheckCircle2
             className="h-3.5 w-3.5 shrink-0"
@@ -91,7 +97,7 @@ export function RegenerateSectionButton({
           <span>Pending update created.</span>
           <Link
             to={`/projects/${project.id}/updates`}
-            className="font-medium text-teal-800 underline underline-offset-2 hover:text-teal-900"
+            className="font-medium text-ink-link underline underline-offset-2 hover:opacity-85"
           >
             Review update
           </Link>

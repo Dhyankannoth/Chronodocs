@@ -1,22 +1,22 @@
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { Coins, Link2, LogOut } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ArrowUpRight, Link2, Loader2, LogOut } from "lucide-react";
 import { getOAuthLinkUrl } from "../../api/client";
 import type { OAuthProviderName } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { getInitials } from "../../lib/rbac";
-import { AlertBanner, Badge, Button } from "../../components/ui";
+import { AlertBanner } from "../../components/ui";
 
 const PROVIDERS: { id: OAuthProviderName; label: string; description: string }[] = [
   {
     id: "github",
     label: "GitHub",
-    description: "Sign in with GitHub and connect repositories.",
+    description: "Sign in with GitHub and connect repositories",
   },
   {
     id: "google",
     label: "Google",
-    description: "Sign in with your Google account.",
+    description: "Sign in with your Google account",
   },
 ];
 
@@ -61,15 +61,16 @@ export function AccountSettingsPage() {
   if (!user) return null;
 
   const linkedSet = new Set(user.linked_providers.map((p) => p.toLowerCase()));
+  const linkedCount = user.linked_providers.length;
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-8 md:px-10">
-      <div className="border-b border-stone-200 pb-5">
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
+    <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8">
+      <div className="border-b border-hairline pb-8">
+        <h1 className="text-[36px] leading-[1.1] font-medium tracking-[-0.04em] text-ink-display">
           Account settings
         </h1>
-        <p className="mt-1 text-sm text-zinc-600">
-          Manage your profile, token balance, and linked sign-in providers.
+        <p className="mt-2 text-sm text-slate-300">
+          Manage your profile, token balance, and linked sign-in providers
         </p>
       </div>
 
@@ -93,114 +94,225 @@ export function AccountSettingsPage() {
         </AlertBanner>
       )}
 
-      <section className="mt-8 rounded-xl border border-stone-200 bg-white">
-        <div className="border-b border-stone-200 px-5 py-3.5">
-          <h2 className="text-sm font-semibold text-zinc-900">Profile</h2>
-        </div>
-        <div className="divide-y divide-stone-100 px-5">
-          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-3.5">
-              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stone-200 text-sm font-medium text-zinc-800">
-                {getInitials(user.name)}
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-zinc-900">
-                  {user.name}
-                </p>
-                <p className="truncate text-sm text-zinc-600">{user.email}</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {user.linked_providers.length > 0 ? (
-                user.linked_providers.map((provider) => (
-                  <Badge key={provider} tone="teal">
-                    {isValidProvider(provider.toLowerCase())
-                      ? providerLabel(provider.toLowerCase() as OAuthProviderName)
-                      : provider}
-                  </Badge>
-                ))
-              ) : (
-                <Badge tone="neutral">No providers linked</Badge>
-              )}
-            </div>
-          </div>
+      <div className="mt-8 space-y-6">
+        <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="min-w-0 lg:col-span-7">
+            <section className="usage-bento-card flex h-full min-w-0 flex-col justify-between p-6">
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-base font-medium text-white">Profile</h2>
+                  <span className="usage-bento-pill inline-flex shrink-0 items-center rounded-full px-3 py-1 font-mono text-xs text-slate-300 tabular-nums">
+                    {linkedCount} {linkedCount === 1 ? "provider" : "providers"}
+                  </span>
+                </div>
 
-          <div className="flex items-center justify-between gap-4 py-4">
-            <div>
-              <p className="text-sm font-medium text-zinc-900">Token balance</p>
-              <p className="mt-0.5 text-xs text-zinc-500">
-                Available for documentation generation and sync updates.
-              </p>
-            </div>
-            <div className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-3 py-1.5 text-sm font-semibold text-zinc-900 tabular-nums">
-              <Coins className="h-4 w-4 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
-              <span>{user.token_balance.toLocaleString()}</span>
-              <span className="text-xs font-normal text-zinc-500">tokens</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="mt-6 rounded-xl border border-stone-200 bg-white">
-        <div className="border-b border-stone-200 px-5 py-3.5">
-          <h2 className="text-sm font-semibold text-zinc-900">Connected providers</h2>
-          <p className="mt-0.5 text-xs text-zinc-500">
-            Link another provider so you can sign in using either account.
-          </p>
-        </div>
-        <ul className="divide-y divide-stone-100">
-          {PROVIDERS.map((provider) => {
-            const isLinked = linkedSet.has(provider.id);
-            return (
-              <li
-                key={provider.id}
-                className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-medium text-zinc-900">
-                      {provider.label}
+                <div className="mt-6 flex min-w-0 items-center gap-4">
+                  <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-sm font-medium text-white">
+                    {getInitials(user.name)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-base font-medium text-white">
+                      {user.name}
                     </p>
-                    {isLinked && <Badge tone="green">Connected</Badge>}
+                    <p className="mt-1 truncate text-sm text-slate-300">
+                      {user.email}
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-xs text-zinc-500">
-                    {provider.description}
+                </div>
+              </div>
+
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-4">
+                <span className="text-xs text-slate-400">
+                  Linked sign-in methods
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {user.linked_providers.length > 0 ? (
+                    user.linked_providers.map((provider) => (
+                      <span
+                        key={provider}
+                        className="usage-bento-pill inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-xs text-sky-200"
+                      >
+                        <span
+                          className="h-1.5 w-1.5 rounded-full bg-sky-400"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {isValidProvider(provider.toLowerCase())
+                            ? providerLabel(
+                                provider.toLowerCase() as OAuthProviderName,
+                              )
+                            : provider}
+                        </span>
+                      </span>
+                    ))
+                  ) : (
+                    <span className="usage-bento-pill inline-flex items-center rounded-full px-3 py-1 font-mono text-xs text-slate-400">
+                      No providers linked
+                    </span>
+                  )}
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <div className="min-w-0 lg:col-span-5">
+            <section className="usage-bento-card flex h-full min-w-0 flex-col justify-between p-6">
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-base font-medium text-white">
+                    Token balance
+                  </h2>
+                  <span className="usage-bento-pill inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1 font-mono text-xs text-sky-200">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-sky-400"
+                      aria-hidden="true"
+                    />
+                    <span>Available</span>
+                  </span>
+                </div>
+
+                <div className="mt-6">
+                  <div className="flex items-baseline gap-2 tabular-nums">
+                    <span className="text-[36px] leading-none font-medium tracking-[-0.03em] text-white">
+                      {user.token_balance.toLocaleString()}
+                    </span>
+                    <span className="font-mono text-xs text-slate-400">
+                      tokens
+                    </span>
+                  </div>
+                  <p className="mt-3 text-xs leading-5 text-slate-400">
+                    Available for documentation generation and sync updates
                   </p>
                 </div>
-                {!isLinked && (
-                  <a
-                    href={getOAuthLinkUrl(provider.id)}
-                    className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 self-start rounded-lg border border-stone-200 bg-white px-3 text-xs font-medium text-zinc-900 whitespace-nowrap transition-colors hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-1 sm:self-auto"
-                  >
-                    <Link2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                    <span>Link {provider.label}</span>
-                  </a>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+              </div>
 
-      <section className="mt-6 rounded-xl border border-stone-200 bg-white">
-        <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-sm font-semibold text-zinc-900">Session</h2>
-            <p className="mt-0.5 text-xs text-zinc-500">
-              Sign out of Chronodoc on this device.
-            </p>
+              <div className="mt-6 border-t border-white/[0.08] pt-4">
+                <Link
+                  to="/usage"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-sky-300 transition-colors duration-[150ms] ease-signature hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
+                >
+                  <span>View usage</span>
+                  <ArrowUpRight
+                    className="h-4 w-4"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                </Link>
+              </div>
+            </section>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={isSigningOut}
-            onClick={handleSignOut}
-          >
-            <LogOut className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-            <span>Sign out</span>
-          </Button>
         </div>
-      </section>
+
+        <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="min-w-0 lg:col-span-7">
+            <section className="usage-bento-card min-w-0 p-6">
+              <div>
+                <h2 className="text-base font-medium text-white">
+                  Connected providers
+                </h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  Link another provider so you can sign in using either account
+                </p>
+              </div>
+
+              <ul className="mt-6 divide-y divide-white/[0.08]">
+                {PROVIDERS.map((provider) => {
+                  const isLinked = linkedSet.has(provider.id);
+                  return (
+                    <li
+                      key={provider.id}
+                      className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex items-start gap-3">
+                        <span
+                          className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                            isLinked ? "bg-sky-400" : "bg-slate-600"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <div>
+                          <p className="text-sm font-medium text-white">
+                            {provider.label}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-400">
+                            {provider.description}
+                          </p>
+                        </div>
+                      </div>
+                      {isLinked ? (
+                        <span className="usage-bento-pill inline-flex shrink-0 items-center gap-2 self-start rounded-full px-3 py-1 font-mono text-xs text-sky-200 sm:self-auto">
+                          <span
+                            className="h-1.5 w-1.5 rounded-full bg-sky-400"
+                            aria-hidden="true"
+                          />
+                          <span>Connected</span>
+                        </span>
+                      ) : (
+                        <a
+                          href={getOAuthLinkUrl(provider.id)}
+                          className="inline-flex h-9 shrink-0 items-center justify-center gap-2 self-start rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-medium text-white whitespace-nowrap transition-[background-color,border-color,color] duration-[150ms] ease-signature hover:border-white/25 hover:bg-white/[0.12] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 sm:self-auto"
+                        >
+                          <Link2
+                            className="h-4 w-4"
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                          <span>Link {provider.label}</span>
+                        </a>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          </div>
+
+          <div className="min-w-0 lg:col-span-5">
+            <section className="usage-bento-card flex h-full min-w-0 flex-col justify-between p-6">
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-base font-medium text-white">Session</h2>
+                  <span className="usage-bento-pill inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1 font-mono text-xs text-slate-200">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-sky-400"
+                      aria-hidden="true"
+                    />
+                    <span>Active</span>
+                  </span>
+                </div>
+                <p className="mt-3 text-xs leading-5 text-slate-400">
+                  Sign out of Chronodoc on this device
+                </p>
+              </div>
+
+              <div className="mt-6 border-t border-white/[0.08] pt-4">
+                <button
+                  type="button"
+                  disabled={isSigningOut}
+                  aria-busy={isSigningOut || undefined}
+                  onClick={handleSignOut}
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-medium text-white whitespace-nowrap transition-[background-color,border-color,color,opacity] duration-[150ms] ease-signature hover:border-white/25 hover:bg-white/[0.12] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  {isSigningOut ? (
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <LogOut
+                      className="h-4 w-4"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>Sign out</span>
+                </button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

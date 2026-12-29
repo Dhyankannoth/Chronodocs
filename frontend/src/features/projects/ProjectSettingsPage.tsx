@@ -51,6 +51,9 @@ import {
   AlertBanner,
   Badge,
   Button,
+  DS_CARD,
+  DS_INPUT,
+  DS_SELECT,
   Modal,
   Spinner,
 } from "../../components/ui";
@@ -85,14 +88,12 @@ export function ProjectSettingsPage({
   const canLeave = canLeaveProject(project.role);
   const hasGitHub = user?.linked_providers.includes("github") ?? false;
 
-  // General form state
   const [name, setName] = useState(project.name);
   const [repoUrl, setRepoUrl] = useState(project.github_repo_url ?? "");
   const [defaultBranch, setDefaultBranch] = useState(project.default_branch);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  // Link GitHub / repo docs inspection state (for empty projects attaching a repo)
   const [linkModalIntent, setLinkModalIntent] = useState<PendingGitHubIntent | null>(null);
   const [inspection, setInspection] = useState<RepoInspectOut | null>(null);
   const [pendingAttachPayload, setPendingAttachPayload] = useState<{
@@ -114,7 +115,6 @@ export function ProjectSettingsPage({
     setSaveError(null);
   }, [project.id, project.name, project.github_repo_url, project.default_branch]);
 
-  // Collaborator actions state
   const [collabError, setCollabError] = useState<string | null>(null);
   const [collabSuccess, setCollabSuccess] = useState<string | null>(null);
   const [memberToRemove, setMemberToRemove] = useState<CollaboratorOut | null>(null);
@@ -400,7 +400,9 @@ export function ProjectSettingsPage({
     }
 
     if (!isValidGitHubRepoUrl(trimmedRepo)) {
-      setSaveError("GitHub repository URL must look like https://github.com/<owner>/<repo>.");
+      setSaveError(
+        "GitHub repository URL must look like https://github.com/<owner>/<repo>.",
+      );
       return;
     }
 
@@ -429,26 +431,31 @@ export function ProjectSettingsPage({
     updateProjectMutation.isPending || isInspectingRepo || isFinalizingAttach;
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-8 md:px-10">
-      <div className="border-b border-stone-200 pb-5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 md:px-10">
+      <div className="border-b border-hairline pb-5">
+        <p className="text-[11px] font-normal uppercase tracking-[0.22em] text-ink-muted">
+          Configuration
+        </p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+          <h1 className="text-[32px] leading-[1.1] font-medium tracking-[-0.045em] text-ink-display">
             Project settings
           </h1>
-          <Badge tone={isOwner ? "teal" : "neutral"}>{project.role}</Badge>
+          <Badge tone={isOwner ? "green" : "neutral"}>{project.role}</Badge>
         </div>
-        <p className="mt-1 text-sm text-zinc-600">
+        <p className="mt-1 text-[13px] text-ink-secondary">
           Configure repository connection, collaborators, and synchronization for{" "}
-          <span className="font-medium text-zinc-900">{project.name}</span>.
+          <span className="font-medium text-ink-display">{project.name}</span>.
         </p>
       </div>
 
       <div className="mt-8 space-y-6">
         {/* General Settings */}
-        <section className="rounded-xl border border-stone-200 bg-white">
-          <div className="border-b border-stone-200 px-5 py-4">
-            <h2 className="text-sm font-semibold text-zinc-900">General</h2>
-            <p className="mt-0.5 text-xs text-zinc-500">
+        <section className={DS_CARD}>
+          <div className="border-b border-hairline-subtle px-5 py-4">
+            <h2 className="text-[15px] font-medium tracking-[-0.02em] text-ink-display">
+              General
+            </h2>
+            <p className="mt-0.5 text-xs text-ink-muted">
               {isOwner
                 ? "Update the project name, repository URL, or default branch."
                 : "Project details can only be modified by the project owner."}
@@ -471,7 +478,7 @@ export function ProjectSettingsPage({
               <div>
                 <label
                   htmlFor="project-name"
-                  className="block text-xs font-medium text-zinc-700"
+                  className="block text-xs font-medium text-ink-secondary"
                 >
                   Project name
                 </label>
@@ -482,14 +489,14 @@ export function ProjectSettingsPage({
                   disabled={generalBusy}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="mt-1.5 h-9 w-full max-w-md rounded-lg border border-stone-200 bg-white px-3 text-sm text-zinc-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:bg-stone-50"
+                  className={`mt-1.5 max-w-md ${DS_INPUT} disabled:opacity-50`}
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="project-repo-url"
-                  className="block text-xs font-medium text-zinc-700"
+                  className="block text-xs font-medium text-ink-secondary"
                 >
                   GitHub repository URL
                 </label>
@@ -500,10 +507,10 @@ export function ProjectSettingsPage({
                   value={repoUrl}
                   onChange={(e) => setRepoUrl(e.target.value)}
                   placeholder="https://github.com/org/repo"
-                  className="mt-1.5 h-9 w-full max-w-lg rounded-lg border border-stone-200 bg-white px-3 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:cursor-not-allowed disabled:bg-stone-50 disabled:text-zinc-500"
+                  className={`mt-1.5 max-w-lg ${DS_INPUT} font-mono text-xs disabled:cursor-not-allowed disabled:opacity-55`}
                 />
                 {hasDocuments && (
-                  <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-zinc-500">
+                  <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-ink-muted">
                     <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
                     <span>
                       Repository URL cannot be attached or changed once documents exist in this project.
@@ -515,7 +522,7 @@ export function ProjectSettingsPage({
               <div>
                 <label
                   htmlFor="project-default-branch"
-                  className="block text-xs font-medium text-zinc-700"
+                  className="block text-xs font-medium text-ink-secondary"
                 >
                   Default branch
                 </label>
@@ -525,11 +532,11 @@ export function ProjectSettingsPage({
                   disabled={generalBusy}
                   value={defaultBranch}
                   onChange={(e) => setDefaultBranch(e.target.value)}
-                  className="mt-1.5 h-9 w-full max-w-xs rounded-lg border border-stone-200 bg-white px-3 font-mono text-xs text-zinc-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:bg-stone-50"
+                  className={`mt-1.5 max-w-xs ${DS_INPUT} font-mono text-xs disabled:opacity-50`}
                 />
               </div>
 
-              <div className="flex items-center justify-end border-t border-stone-100 pt-4">
+              <div className="flex items-center justify-end border-t border-hairline-subtle pt-4">
                 <Button
                   type="submit"
                   variant="primary"
@@ -541,26 +548,26 @@ export function ProjectSettingsPage({
               </div>
             </form>
           ) : (
-            <dl className="divide-y divide-stone-100 px-5 text-sm">
+            <dl className="divide-y divide-hairline-subtle px-5 text-[13px]">
               <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                <dt className="text-xs font-medium text-zinc-500">Project name</dt>
-                <dd className="text-zinc-900">{project.name}</dd>
+                <dt className="text-xs font-medium text-ink-muted">Project name</dt>
+                <dd className="text-ink-display">{project.name}</dd>
               </div>
               <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                <dt className="text-xs font-medium text-zinc-500">Repository URL</dt>
-                <dd className="font-mono text-xs text-zinc-700">
+                <dt className="text-xs font-medium text-ink-muted">Repository URL</dt>
+                <dd className="font-mono text-xs text-ink-body">
                   {project.github_repo_url ?? "Markdown only"}
                 </dd>
               </div>
               <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                <dt className="text-xs font-medium text-zinc-500">Default branch</dt>
-                <dd className="font-mono text-xs text-zinc-700">
+                <dt className="text-xs font-medium text-ink-muted">Default branch</dt>
+                <dd className="font-mono text-xs text-ink-body">
                   {project.default_branch}
                 </dd>
               </div>
               <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                <dt className="text-xs font-medium text-zinc-500">Last synced commit</dt>
-                <dd className="font-mono text-xs text-zinc-700">
+                <dt className="text-xs font-medium text-ink-muted">Last synced commit</dt>
+                <dd className="font-mono text-xs text-ink-body tabular-nums">
                   {formatShortSha(project.last_synced_commit_sha)}
                 </dd>
               </div>
@@ -569,19 +576,21 @@ export function ProjectSettingsPage({
         </section>
 
         {/* Collaborators */}
-        <section className="rounded-xl border border-stone-200 bg-white">
-          <div className="flex flex-col gap-3 border-b border-stone-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <section className={DS_CARD}>
+          <div className="flex flex-col gap-3 border-b border-hairline-subtle px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
-                <h2 className="text-sm font-semibold text-zinc-900">Collaborators</h2>
+                <Users className="h-4 w-4 text-ink-muted" strokeWidth={1.5} aria-hidden="true" />
+                <h2 className="text-[15px] font-medium tracking-[-0.02em] text-ink-display">
+                  Collaborators
+                </h2>
                 {!collaboratorsQuery.isLoading && (
-                  <span className="rounded-md bg-stone-100 px-1.5 py-0.5 text-xs font-medium text-zinc-600 tabular-nums">
+                  <span className="rounded-ui-sm border border-hairline bg-layer-4 px-1.5 py-0.5 font-mono text-[11px] font-medium text-ink-secondary tabular-nums">
                     {collaborators.length}
                   </span>
                 )}
               </div>
-              <p className="mt-0.5 text-xs text-zinc-500">
+              <p className="mt-0.5 text-xs text-ink-muted">
                 Manage who can view, edit, or administer this project.
               </p>
             </div>
@@ -623,32 +632,35 @@ export function ProjectSettingsPage({
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] border-collapse text-left text-sm">
+              <table className="w-full min-w-[600px] border-collapse text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-stone-200 bg-stone-50/70 text-xs font-medium text-zinc-500">
-                    <th className="px-5 py-2.5 font-medium">Member</th>
-                    <th className="px-4 py-2.5 font-medium">Role</th>
-                    <th className="px-4 py-2.5 font-medium">Joined</th>
+                  <tr className="border-b border-hairline bg-layer-3 text-[11px] uppercase tracking-[0.14em] text-ink-muted">
+                    <th className="px-5 py-2.5 font-normal">Member</th>
+                    <th className="px-4 py-2.5 font-normal">Role</th>
+                    <th className="px-4 py-2.5 font-normal">Joined</th>
                     {isOwner && (
-                      <th className="px-5 py-2.5 text-right font-medium">Actions</th>
+                      <th className="px-5 py-2.5 text-right font-normal">Actions</th>
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-stone-100">
+                <tbody className="divide-y divide-hairline-subtle">
                   {collaborators.map((member) => {
                     const isMemberOwner = member.role === "owner";
                     return (
-                      <tr key={member.user_id} className="hover:bg-stone-50/50">
+                      <tr
+                        key={member.user_id}
+                        className="transition-colors duration-[140ms] hover:bg-layer-3"
+                      >
                         <td className="px-5 py-3">
                           <div className="flex items-center gap-3">
-                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-200 text-xs font-medium text-zinc-800">
+                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-ui-sm border border-hairline bg-layer-4 text-xs font-medium text-ink-display">
                               {getInitials(member.name)}
                             </span>
                             <div className="min-w-0">
-                              <p className="truncate text-sm font-medium text-zinc-900">
+                              <p className="truncate text-[13px] font-medium text-ink-display">
                                 {member.name}
                               </p>
-                              <p className="truncate text-xs text-zinc-500">
+                              <p className="truncate text-xs text-ink-muted">
                                 {member.email}
                               </p>
                             </div>
@@ -666,18 +678,22 @@ export function ProjectSettingsPage({
                                   role: e.target.value as "editor" | "viewer",
                                 })
                               }
-                              className="h-8 rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-zinc-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                              className={`h-8 ${DS_SELECT}`}
                             >
-                              <option value="editor">editor</option>
-                              <option value="viewer">viewer</option>
+                              <option value="editor" className="bg-layer-3 text-ink-body">
+                                editor
+                              </option>
+                              <option value="viewer" className="bg-layer-3 text-ink-body">
+                                viewer
+                              </option>
                             </select>
                           ) : (
-                            <Badge tone={isMemberOwner ? "teal" : "neutral"}>
+                            <Badge tone={isMemberOwner ? "green" : "neutral"}>
                               {member.role}
                             </Badge>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-xs text-zinc-500">
+                        <td className="px-4 py-3 text-xs text-ink-muted tabular-nums">
                           {formatRelativeDate(member.joined_at)}
                         </td>
                         {isOwner && (
@@ -701,7 +717,7 @@ export function ProjectSettingsPage({
                                   variant="ghost"
                                   size="sm"
                                   aria-label={`Remove ${member.name}`}
-                                  className="text-red-700 hover:bg-red-50 hover:text-red-800"
+                                  className="text-status-danger-fg hover:bg-status-danger-bg hover:text-status-danger-fg"
                                   onClick={() => setMemberToRemove(member)}
                                 >
                                   <UserMinus
@@ -732,18 +748,20 @@ export function ProjectSettingsPage({
 
         {/* Danger zone (Owner only) */}
         {isOwner && (
-          <section className="rounded-xl border border-red-200 bg-white">
+          <section className="rounded-ui-lg border border-status-danger-border bg-status-danger-bg/40">
             <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="flex items-center gap-2">
                   <ShieldAlert
-                    className="h-4 w-4 text-red-700"
+                    className="h-4 w-4 text-status-danger-fg"
                     strokeWidth={1.5}
                     aria-hidden="true"
                   />
-                  <h2 className="text-sm font-semibold text-zinc-900">Danger zone</h2>
+                  <h2 className="text-[15px] font-medium tracking-[-0.02em] text-ink-display">
+                    Danger zone
+                  </h2>
                 </div>
-                <p className="mt-1 text-xs text-zinc-600">
+                <p className="mt-1 text-xs text-ink-secondary">
                   Permanently delete this project, its documents, and pending updates. Accounts are limited to 2 project deletions per month.
                 </p>
               </div>
@@ -763,7 +781,7 @@ export function ProjectSettingsPage({
         )}
       </div>
 
-      {/* Repo docs confirmation modal when attaching a repo with existing Markdown */}
+      {/* Repo docs confirmation modal */}
       <Modal
         open={Boolean(inspection && pendingAttachPayload)}
         title="Existing documentation found"
@@ -801,7 +819,7 @@ export function ProjectSettingsPage({
         )}
       </Modal>
 
-      {/* Link GitHub modal when owner attaches a repo without GitHub linked */}
+      {/* Link GitHub modal */}
       {linkModalIntent && linkModalIntent.kind === "attach_repo" && (
         <LinkGitHubModal
           open
@@ -827,10 +845,10 @@ export function ProjectSettingsPage({
           if (!removeMutation.isPending) setMemberToRemove(null);
         }}
       >
-        <p className="text-sm text-zinc-600">
+        <p className="text-[13px] text-ink-secondary">
           They will immediately lose access to this project and its documentation.
         </p>
-        <div className="mt-5 flex items-center justify-end gap-2">
+        <div className="mt-5 flex items-center justify-end gap-2 border-t border-hairline-subtle pt-4">
           <Button
             variant="secondary"
             disabled={removeMutation.isPending}
@@ -863,10 +881,10 @@ export function ProjectSettingsPage({
           if (!transferMutation.isPending) setMemberToPromote(null);
         }}
       >
-        <p className="text-sm text-zinc-600">
+        <p className="text-[13px] text-ink-secondary">
           {memberToPromote?.name} will become the project owner and gain full administrative permissions, including deleting the project and rotating webhook secrets. Your role will change to editor.
         </p>
-        <div className="mt-5 flex items-center justify-end gap-2">
+        <div className="mt-5 flex items-center justify-end gap-2 border-t border-hairline-subtle pt-4">
           <Button
             variant="secondary"
             disabled={transferMutation.isPending}
@@ -895,10 +913,10 @@ export function ProjectSettingsPage({
           if (!removeMutation.isPending) setLeaveModalOpen(false);
         }}
       >
-        <p className="text-sm text-zinc-600">
+        <p className="text-[13px] text-ink-secondary">
           You will lose access to this project until the owner adds you again.
         </p>
-        <div className="mt-5 flex items-center justify-end gap-2">
+        <div className="mt-5 flex items-center justify-end gap-2 border-t border-hairline-subtle pt-4">
           <Button
             variant="secondary"
             disabled={removeMutation.isPending}
@@ -935,10 +953,10 @@ export function ProjectSettingsPage({
             {deleteError}
           </AlertBanner>
         )}
-        <p className="text-sm text-zinc-600">
+        <p className="text-[13px] text-ink-secondary">
           This action cannot be undone. All documents, sections, revisions, and pending updates for this project will be removed.
         </p>
-        <div className="mt-5 flex items-center justify-end gap-2">
+        <div className="mt-5 flex items-center justify-end gap-2 border-t border-hairline-subtle pt-4">
           <Button
             variant="secondary"
             disabled={deleteMutation.isPending}

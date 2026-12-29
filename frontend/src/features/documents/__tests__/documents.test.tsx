@@ -408,4 +408,42 @@ describe("DocumentsWorkspace", () => {
     await within(drawer).findByText("Import");
     expect(within(drawer).queryByRole("button", { name: /Restore/i })).not.toBeInTheDocument();
   });
+
+  it("consolidates section options once in the top toolbar and updates targets when switching sections", async () => {
+    const user = userEvent.setup();
+
+    renderWorkspace({
+      workspaceProps: {
+        regenerateButton: (_project, section) => (
+          <button type="button">Regenerate {section.heading}</button>
+        ),
+      },
+    });
+
+    await screen.findByRole("heading", { level: 2, name: "Authentication" });
+    expect(screen.getByRole("heading", { level: 2, name: "Rate limits" })).toBeInTheDocument();
+
+    const actionsBar = screen.getByTestId("doc-actions-bar");
+
+    // Controls appear once at the top instead of repeating on each section
+    expect(screen.getAllByRole("button", { name: /^History for /i })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Toggle sync mode for /i })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Regenerate /i })).toHaveLength(1);
+    expect(within(actionsBar).getByText("v2")).toBeInTheDocument();
+    expect(within(actionsBar).getByRole("button", { name: "Edit Authentication" })).toBeInTheDocument();
+    expect(within(actionsBar).getByRole("button", { name: "History for Authentication" })).toBeInTheDocument();
+    expect(within(actionsBar).getByRole("button", { name: "Regenerate Authentication" })).toBeInTheDocument();
+
+    // Switching the target section updates the single top options bar
+    await user.selectOptions(
+      within(actionsBar).getByLabelText("Target section"),
+      TEST_SECTION_2.id,
+    );
+
+    expect(within(actionsBar).getByText("v1")).toBeInTheDocument();
+    expect(within(actionsBar).getByRole("button", { name: "Edit Rate limits" })).toBeInTheDocument();
+    expect(within(actionsBar).getByRole("button", { name: "History for Rate limits" })).toBeInTheDocument();
+    expect(within(actionsBar).getByRole("button", { name: "Regenerate Rate limits" })).toBeInTheDocument();
+    expect(within(actionsBar).getByRole("button", { name: "Toggle sync mode for Rate limits" })).toBeInTheDocument();
+  });
 });

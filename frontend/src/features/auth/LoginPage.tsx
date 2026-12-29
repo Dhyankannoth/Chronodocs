@@ -1,8 +1,11 @@
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { getOAuthLoginUrl } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { ChronodocMark } from "../../components/ChronodocMark";
 import { AlertBanner, Spinner } from "../../components/ui";
+
+const AMBIENT_VIDEO_URL =
+  "https://assets.21st.dev/42nd/studio/e7a55714bccaf7e89812e8793442a0b795a2a041a01051a4490ef5392799b56d/assets/glass.mp4";
 
 function GitHubIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
@@ -50,7 +53,7 @@ export function LoginPage() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-100">
+      <div className="flex min-h-screen items-center justify-center bg-layer-0 text-ink-body">
         <Spinner label="Checking session" />
       </div>
     );
@@ -61,18 +64,45 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-stone-100 px-4 py-12">
-      <div className="w-full max-w-sm rounded-xl border border-stone-200 bg-white p-8">
-        <div className="flex items-center gap-2.5 text-zinc-900">
-          <ChronodocMark className="h-6 w-6" />
-          <span className="text-base font-semibold tracking-tight">Chronodoc</span>
-        </div>
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-layer-0 px-4 py-12 text-ink-body">
+      {/* Subtle ambient glass + CRT permitted behind /login (hidden under prefers-reduced-motion) */}
+      <video
+        src={AMBIENT_VIDEO_URL}
+        autoPlay
+        muted
+        loop
+        playsInline
+        aria-hidden="true"
+        className="ambient-backdrop-video"
+      />
+      <div className="ambient-backdrop-crt" aria-hidden="true" />
+      <div className="ambient-grid-lines" aria-hidden="true">
+        <i />
+        <i className="hidden sm:block" />
+        <i />
+        <i className="hidden sm:block" />
+        <i />
+      </div>
 
-        <h1 className="mt-6 text-xl font-semibold tracking-tight text-zinc-900">
+      <div className="relative z-10 w-full max-w-sm rounded-ui-lg border border-hairline-strong bg-layer-2/95 p-8 backdrop-blur-md">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2 text-ink-display transition-opacity duration-[140ms] hover:opacity-80 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-4"
+        >
+          <ChronodocMark className="h-5 w-5" />
+          <span className="text-[17px] font-medium tracking-[-0.03em]">
+            Chronodoc
+          </span>
+        </Link>
+
+        <p className="mt-6 text-[11px] font-normal uppercase tracking-[0.22em] text-ink-muted">
+          Workspace Access
+        </p>
+        <h1 className="mt-2 text-2xl font-medium tracking-[-0.04em] text-ink-display">
           Sign in to Chronodoc
         </h1>
-        <p className="mt-1.5 text-sm leading-relaxed text-zinc-600">
-          Keep technical documentation in sync with your codebase through reviewable updates.
+        <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
+          Keep technical documentation in sync with your codebase through reviewable diffs.
         </p>
 
         {error && (
@@ -84,7 +114,7 @@ export function LoginPage() {
         <div className="mt-6 space-y-2.5">
           <a
             href={getOAuthLoginUrl("github")}
-            className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-lg bg-zinc-900 px-4 text-sm font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-1"
+            className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-ui-md bg-ink-display px-4 text-[13px] font-medium text-ink-inverse transition-colors duration-[140ms] ease-signature hover:bg-ink-body focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
           >
             <GitHubIcon className="h-4 w-4" />
             <span>Continue with GitHub</span>
@@ -92,14 +122,14 @@ export function LoginPage() {
 
           <a
             href={getOAuthLoginUrl("google")}
-            className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-lg border border-stone-200 bg-white px-4 text-sm font-medium text-zinc-900 transition-colors hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-1"
+            className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-ui-md border border-hairline bg-layer-4 px-4 text-[13px] font-medium text-ink-body transition-[background-color,border-color,color] duration-[140ms] ease-signature hover:border-hairline-strong hover:text-ink-display focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
           >
             <GoogleIcon className="h-4 w-4" />
             <span>Continue with Google</span>
           </a>
         </div>
 
-        <p className="mt-6 text-xs leading-relaxed text-zinc-500">
+        <p className="mt-6 border-t border-hairline-subtle pt-4 text-xs leading-relaxed text-ink-muted">
           Use your GitHub or Google account. Additional providers can be linked later in account settings.
         </p>
       </div>
