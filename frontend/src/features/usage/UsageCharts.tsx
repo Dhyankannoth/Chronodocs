@@ -581,11 +581,10 @@ export function DailyUsageChart({
               type="button"
               onClick={() => onWindowChange(days)}
               aria-pressed={windowDays === days}
-              className={`rounded-full px-3 py-1 font-mono text-xs tabular-nums transition-colors duration-[150ms] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan ${
-                windowDays === days
-                  ? "border border-blue-400/30 bg-blue-500/30 font-medium text-white"
-                  : "border border-transparent text-slate-400 hover:text-slate-200"
-              }`}
+              className={`rounded-full px-3 py-1 font-mono text-xs tabular-nums transition-colors duration-[150ms] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan ${windowDays === days
+                ? "border border-blue-400/30 bg-blue-500/30 font-medium text-white"
+                : "border border-transparent text-slate-400 hover:text-slate-200"
+                }`}
             >
               {days}d
             </button>
