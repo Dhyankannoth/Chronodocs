@@ -54,7 +54,7 @@ export function DiffViewer({
 
   if (oldText === newText) {
     return (
-      <div className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs text-zinc-600">
+      <div className="rounded-ui-md border border-hairline-subtle bg-layer-1 px-3 py-2.5 text-xs text-ink-muted">
         No content differences detected.
       </div>
     );
@@ -62,33 +62,33 @@ export function DiffViewer({
 
   return (
     <div
-      className="min-w-0 overflow-hidden rounded-lg border border-stone-200 bg-white"
+      className="min-w-0 overflow-hidden rounded-ui-md border border-hairline bg-layer-1"
       aria-label={label}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-stone-200 bg-stone-50 px-3 py-1.5 text-xs text-zinc-600">
-        <span className="font-medium text-zinc-700">{label}</span>
-        <span className="flex items-center gap-2 tabular-nums">
-          <span className="text-emerald-800">+{addedCount}</span>
-          <span className="text-red-800">-{removedCount}</span>
+      <div className="flex items-center justify-between gap-2 border-b border-hairline-subtle bg-layer-3 px-3 py-1.5 text-xs text-ink-secondary">
+        <span className="font-mono font-medium text-ink-secondary">{label}</span>
+        <span className="flex items-center gap-2 font-mono tabular-nums">
+          <span className="text-diff-added-gutter">+{addedCount}</span>
+          <span className="text-diff-removed-gutter">-{removedCount}</span>
         </span>
       </div>
       <div className="overflow-x-auto">
-        <div className="min-w-fit font-mono text-xs leading-5">
+        <div className="min-w-fit font-mono text-xs leading-[1.6]">
           {lines.map((line, idx) => {
             const prefix =
               line.type === "added" ? "+" : line.type === "removed" ? "-" : " ";
             const rowClass =
               line.type === "added"
-                ? "bg-emerald-50 text-emerald-900"
+                ? "bg-diff-added-bg text-diff-added-fg"
                 : line.type === "removed"
-                  ? "bg-red-50 text-red-900"
-                  : "bg-white text-zinc-700";
+                  ? "bg-diff-removed-bg text-diff-removed-fg"
+                  : "bg-layer-1 text-ink-secondary";
             const gutterClass =
               line.type === "added"
-                ? "text-emerald-700"
+                ? "text-diff-added-gutter"
                 : line.type === "removed"
-                  ? "text-red-700"
-                  : "text-zinc-400";
+                  ? "text-diff-removed-gutter"
+                  : "text-ink-muted";
 
             return (
               <div

@@ -70,13 +70,13 @@ test.describe("Generation Jobs, Pending Updates, Search, Reindex, and Viewer RBA
     });
 
     await page.goto(`/projects/${IDS.project1}/docs/${IDS.doc1}`);
-    const authArticle = page.locator(`#section-${IDS.section1}`);
-    await authArticle.getByRole("button", { name: "Regenerate" }).click();
+    const actionsBar = page.getByTestId("doc-actions-bar");
+    await actionsBar.getByRole("button", { name: "Regenerate" }).click();
 
     await expect(
-      authArticle.getByText("Pending update created."),
+      actionsBar.getByText("Pending update created."),
     ).toBeVisible();
-    await authArticle.getByRole("link", { name: "Review update" }).click();
+    await actionsBar.getByRole("link", { name: "Review update" }).click();
 
     await expect(page).toHaveURL(
       new RegExp(`/projects/${IDS.project1}/updates$`),

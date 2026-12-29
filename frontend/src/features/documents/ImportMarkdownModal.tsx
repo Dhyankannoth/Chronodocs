@@ -166,17 +166,17 @@ export function ImportMarkdownModal({
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          className={`flex flex-col items-center justify-center rounded-lg border border-dashed px-4 py-8 text-center transition-colors ${
+          className={`flex flex-col items-center justify-center rounded-ui-md border border-dashed px-4 py-8 text-center transition-[background-color,border-color] duration-[140ms] ease-signature ${
             isDragging
-              ? "border-teal-700 bg-teal-50/40"
-              : "border-stone-300 bg-stone-50/60"
+              ? "border-accent-teal-solid bg-accent-teal-bg"
+              : "border-hairline-strong bg-layer-1"
           }`}
         >
-          <Upload className="h-5 w-5 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
-          <p className="mt-2 text-sm font-medium text-zinc-900">
+          <Upload className="h-5 w-5 text-ink-muted" strokeWidth={1.5} aria-hidden="true" />
+          <p className="mt-2 text-[13px] font-medium text-ink-display">
             Drop Markdown files here
           </p>
-          <p className="mt-0.5 text-xs text-zinc-500">
+          <p className="mt-0.5 text-xs text-ink-muted">
             Accepted formats: .md, .markdown (max 2 MB per file)
           </p>
           <input
@@ -222,22 +222,22 @@ export function ImportMarkdownModal({
         )}
 
         {files.length > 0 && (
-          <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
+          <ul className="divide-y divide-hairline-subtle rounded-ui-md border border-hairline bg-layer-1">
             {files.map((file, idx) => (
               <li
                 key={`${file.name}-${file.size}-${file.lastModified}`}
-                className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+                className="flex items-center justify-between gap-3 px-3 py-2 text-[13px]"
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <FileText
-                    className="h-4 w-4 shrink-0 text-zinc-500"
+                    className="h-4 w-4 shrink-0 text-ink-muted"
                     strokeWidth={1.5}
                     aria-hidden="true"
                   />
-                  <span className="truncate font-mono text-xs text-zinc-900">
+                  <span className="truncate font-mono text-xs text-ink-display">
                     {file.name}
                   </span>
-                  <span className="shrink-0 text-xs text-zinc-500 tabular-nums">
+                  <span className="shrink-0 text-xs text-ink-muted tabular-nums">
                     {formatFileSize(file.size)}
                   </span>
                 </div>
@@ -245,7 +245,7 @@ export function ImportMarkdownModal({
                   type="button"
                   onClick={() => removeFile(idx)}
                   aria-label={`Remove ${file.name}`}
-                  className="rounded p-1 text-zinc-500 hover:bg-stone-100 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+                  className="rounded-ui-sm p-1 text-ink-muted transition-colors hover:bg-layer-4 hover:text-ink-display focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan"
                 >
                   <X className="h-4 w-4" strokeWidth={1.5} />
                 </button>
@@ -254,7 +254,7 @@ export function ImportMarkdownModal({
           </ul>
         )}
 
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-hairline-subtle pt-4">
           <Button
             type="button"
             variant="secondary"

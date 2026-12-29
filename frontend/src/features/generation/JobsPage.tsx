@@ -8,6 +8,7 @@ import type { GenerationJobOut, ProjectOut } from "../../api/types";
 import {
   AlertBanner,
   Badge,
+  DS_CARD,
   EmptyState,
   Spinner,
 } from "../../components/ui";
@@ -104,11 +105,16 @@ export function JobsPage() {
   const jobs = jobsQuery.data ?? [];
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 md:px-10">
+      <div className="flex flex-col gap-4 border-b border-hairline pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-lg font-semibold text-zinc-900">Jobs</h1>
-          <p className="mt-1 text-sm text-zinc-600">
+          <p className="text-[11px] font-normal uppercase tracking-[0.22em] text-ink-muted">
+            Background Runs
+          </p>
+          <h1 className="mt-1.5 text-[32px] leading-[1.1] font-medium tracking-[-0.045em] text-ink-display">
+            Jobs
+          </h1>
+          <p className="mt-1 text-[13px] text-ink-secondary">
             Track background documentation generation and sync runs for this
             project.
           </p>
@@ -134,21 +140,21 @@ export function JobsPage() {
             }
           />
         ) : (
-          <div className="overflow-hidden rounded-xl border border-stone-200 bg-white divide-y divide-stone-200">
+          <div className={`overflow-hidden ${DS_CARD} divide-y divide-hairline-subtle`}>
             {jobs.map((job) => {
               const clampedPct = Math.max(0, Math.min(100, job.progress_pct));
               const fillClass =
                 job.status === "failed"
-                  ? "bg-red-600"
+                  ? "bg-status-danger-solid"
                   : job.status === "completed"
-                    ? "bg-emerald-600"
-                    : "bg-teal-700";
+                    ? "bg-status-success-fg"
+                    : "bg-accent-teal-solid";
 
               return (
                 <div key={job.id} className="p-4 sm:p-5">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-zinc-900">
+                      <span className="text-[14px] font-medium text-ink-display">
                         {formatJobType(job.job_type)}
                       </span>
                       <Badge tone={getStatusBadgeTone(job.status)}>
@@ -163,9 +169,9 @@ export function JobsPage() {
                       </Badge>
                     </div>
 
-                    <div className="inline-flex items-center gap-1.5 text-xs text-zinc-600 tabular-nums">
+                    <div className="inline-flex items-center gap-1.5 text-xs text-ink-secondary tabular-nums">
                       <Coins
-                        className="h-3.5 w-3.5 text-zinc-400"
+                        className="h-3.5 w-3.5 text-ink-muted"
                         strokeWidth={1.5}
                         aria-hidden="true"
                       />
@@ -182,19 +188,19 @@ export function JobsPage() {
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-label={`${formatJobType(job.job_type)} progress`}
-                      className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-stone-100"
+                      className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-layer-4"
                     >
                       <div
-                        className={`h-full rounded-full transition-[width] duration-300 ${fillClass}`}
+                        className={`h-full rounded-full transition-[width] duration-300 ease-signature ${fillClass}`}
                         style={{ width: `${clampedPct}%` }}
                       />
                     </div>
-                    <span className="w-10 shrink-0 text-right text-xs font-medium text-zinc-700 tabular-nums">
+                    <span className="w-10 shrink-0 text-right font-mono text-xs font-medium text-ink-body tabular-nums">
                       {clampedPct}%
                     </span>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500">
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted tabular-nums">
                     <span>
                       Started:{" "}
                       <time dateTime={job.created_at}>

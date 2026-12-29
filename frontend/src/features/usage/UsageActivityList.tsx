@@ -5,7 +5,7 @@ import type {
   UsageActionGroup,
   UsageActivityPageOut,
 } from "../../api/types";
-import { Badge, Button, EmptyState, Spinner } from "../../components/ui";
+import { Button, EmptyState, Spinner } from "../../components/ui";
 import { formatRelativeDate, formatShortSha } from "../../lib/rbac";
 
 const KIND_LABELS: Record<string, string> = {
@@ -14,6 +14,17 @@ const KIND_LABELS: Record<string, string> = {
   section: "Section",
   other: "Step",
 };
+
+const FILTER_SELECT_CLASS =
+  "h-8 max-w-full min-w-0 rounded-full border border-white/10 bg-white/[0.05] px-3.5 text-xs font-normal text-slate-200 transition-[background-color,border-color] duration-[150ms] ease-signature hover:border-white/20 hover:bg-white/[0.08] focus:border-blue-400/50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2";
+
+function actionToneClass(action: string): string {
+  const lower = action.toLowerCase();
+  if (lower.includes("webhook")) return "text-amber-300/90";
+  if (lower.includes("section") || lower.includes("refresh"))
+    return "text-purple-300/90";
+  return "text-sky-300/90";
+}
 
 export function UsageActivityList({
   activity,
@@ -53,14 +64,14 @@ export function UsageActivityList({
   const total = activity?.total ?? 0;
 
   return (
-    <section className="rounded-xl border border-stone-200 bg-white">
-      <div className="flex flex-col gap-3 border-b border-stone-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+    <section className="usage-bento-card flex h-full min-w-0 flex-col overflow-hidden">
+      <div className="flex flex-col gap-4 border-b border-white/[0.08] px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-zinc-900">
+          <h2 className="text-base font-medium text-white">
             Where each token went
           </h2>
-          <p className="mt-0.5 text-xs text-zinc-500">
-            Click any run to inspect the exact documents, sections, and source files it used.
+          <p className="mt-1 text-xs text-slate-400">
+            Select any run to inspect documents, sections, and source files
           </p>
         </div>
 
@@ -69,11 +80,17 @@ export function UsageActivityList({
             aria-label="Filter usage by project"
             value={selectedProjectId}
             onChange={(e) => onProjectChange(e.target.value)}
-            className="h-8 rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-zinc-700 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+            className={FILTER_SELECT_CLASS}
           >
-            <option value="">All projects</option>
+            <option value="" className="bg-[#0b1222] text-slate-200">
+              All projects
+            </option>
             {liveProjects.map((p) => (
-              <option key={p.project_id!} value={p.project_id!}>
+              <option
+                key={p.project_id!}
+                value={p.project_id!}
+                className="bg-[#0b1222] text-slate-200"
+              >
                 {p.project_name}
               </option>
             ))}
@@ -85,12 +102,20 @@ export function UsageActivityList({
             onChange={(e) =>
               onActionChange(e.target.value as UsageActionGroup | "")
             }
-            className="h-8 rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-zinc-700 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+            className={FILTER_SELECT_CLASS}
           >
-            <option value="">All runs</option>
-            <option value="full_gen">Full repo generation</option>
-            <option value="section_regen">Section refresh</option>
-            <option value="webhook_sync">Webhook sync</option>
+            <option value="" className="bg-[#0b1222] text-slate-200">
+              All runs
+            </option>
+            <option value="full_gen" className="bg-[#0b1222] text-slate-200">
+              Full repo generation
+            </option>
+            <option value="section_regen" className="bg-[#0b1222] text-slate-200">
+              Section refresh
+            </option>
+            <option value="webhook_sync" className="bg-[#0b1222] text-slate-200">
+              Webhook sync
+            </option>
           </select>
         </div>
       </div>
@@ -98,59 +123,60 @@ export function UsageActivityList({
       {isLoading ? (
         <Spinner label="Loading usage receipts" />
       ) : isError ? (
-        <div className="p-5 text-sm text-red-800">{errorMessage ?? "Could not load usage history."}</div>
+        <div className="p-6 text-sm text-status-danger-fg">
+          {errorMessage ?? "Could not load usage history."}
+        </div>
       ) : items.length === 0 ? (
-        <div className="p-5">
+        <div className="p-6">
           <EmptyState
-            icon={<ReceiptText className="h-7 w-7" strokeWidth={1.5} />}
+            icon={<ReceiptText className="h-5 w-5" strokeWidth={1.5} />}
             title="No token runs yet"
             description="Once you generate documentation, refresh a section, or run a webhook sync, every run's exact cost receipt will appear here."
           />
         </div>
       ) : (
         <>
-          <ul className="divide-y divide-stone-100">
+          <ul className="divide-y divide-white/[0.07]">
             {items.map((run) => {
               const isOpen = Boolean(expandedIds[run.id]);
               return (
-                <li key={run.id} className="bg-white">
+                <li key={run.id} className="bg-transparent">
                   <button
                     type="button"
                     aria-expanded={isOpen}
                     onClick={() => toggleRow(run.id)}
-                    className="flex w-full items-start justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-stone-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-700"
+                    className="flex w-full flex-col gap-2 px-6 py-4 text-left transition-colors duration-[150ms] ease-signature hover:bg-white/[0.04] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-[-1px] sm:flex-row sm:items-start sm:justify-between sm:gap-4"
                   >
-                    <div className="flex min-w-0 items-start gap-2.5">
-                      {isOpen ? (
-                        <ChevronDown
-                          className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500"
-                          strokeWidth={1.5}
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <ChevronRight
-                          className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500"
-                          strokeWidth={1.5}
-                          aria-hidden="true"
-                        />
-                      )}
+                    <div className="flex min-w-0 items-start gap-3">
+                      <span
+                        className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors duration-[150ms] ${
+                          isOpen
+                            ? "bg-blue-500/20 text-sky-300"
+                            : "bg-white/[0.06] text-slate-400"
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {isOpen ? (
+                          <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        )}
+                      </span>
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-medium text-zinc-900">
-                            {run.summary}
+                        <span className="text-sm font-medium text-white">
+                          {run.summary}
+                        </span>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+                          <span className="text-slate-200">{run.project_name}</span>
+                          <span className={`font-mono ${actionToneClass(run.action_label)}`}>
+                            {run.action_label}
                           </span>
-                          <Badge tone="neutral">{run.action_label}</Badge>
                           {run.is_project_deleted && (
-                            <Badge tone="neutral">Deleted</Badge>
+                            <span className="font-mono text-slate-400">deleted</span>
                           )}
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-zinc-500">
-                          <span className="font-medium text-zinc-700">
-                            {run.project_name}
-                          </span>
                           <span>{formatRelativeDate(run.created_at)}</span>
                           {run.commit_sha && (
-                            <span className="font-mono">
+                            <span className="font-mono tabular-nums">
                               {formatShortSha(run.commit_sha)}
                             </span>
                           )}
@@ -158,20 +184,21 @@ export function UsageActivityList({
                       </div>
                     </div>
 
-                    <div className="shrink-0 text-right">
-                      <p className="text-sm font-semibold text-zinc-900 tabular-nums">
+                    <div className="shrink-0 pl-8 text-left font-mono tabular-nums sm:pl-0 sm:text-right">
+                      <p className="text-sm font-medium text-white">
                         {run.tokens_used.toLocaleString()} tokens
                       </p>
-                      <p className="mt-0.5 text-xs text-zinc-500 tabular-nums">
-                        {run.prompt_tokens.toLocaleString()} in · {run.completion_tokens.toLocaleString()} out
+                      <p className="mt-1 text-xs text-slate-400">
+                        {run.prompt_tokens.toLocaleString()} in ·{" "}
+                        {run.completion_tokens.toLocaleString()} out
                       </p>
                     </div>
                   </button>
 
                   {isOpen && (
-                    <div className="border-t border-stone-100 bg-stone-50/60 px-5 py-3.5 pl-11">
+                    <div className="border-t border-white/[0.07] bg-black/35 px-6 py-4 sm:pl-14">
                       {(run.items ?? []).length === 0 ? (
-                        <p className="text-xs text-zinc-500">
+                        <p className="text-xs text-slate-400">
                           Detailed per-file breakdown was not recorded for this run
                           {run.model_name ? (
                             <>
@@ -182,7 +209,7 @@ export function UsageActivityList({
                           .
                         </p>
                       ) : (
-                        <ul className="space-y-2.5">
+                        <ul className="divide-y divide-white/[0.07]">
                           {(run.items ?? []).map((item, idx) => {
                             const share =
                               run.tokens_used > 0
@@ -192,41 +219,47 @@ export function UsageActivityList({
                             return (
                               <li
                                 key={`${run.id}-${idx}-${item.label}`}
-                                className="rounded-lg border border-stone-200 bg-white px-3.5 py-2.5"
+                                className="py-3 first:pt-0 last:pb-0"
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="flex min-w-0 items-center gap-2">
-                                    <Badge tone={item.kind === "plan" ? "neutral" : "teal"}>
+                                  <div className="flex min-w-0 items-center gap-3">
+                                    <span
+                                      className={`font-mono text-xs ${
+                                        item.kind === "plan"
+                                          ? "text-slate-400"
+                                          : "text-sky-300"
+                                      }`}
+                                    >
                                       {KIND_LABELS[item.kind] ?? "Step"}
-                                    </Badge>
-                                    <span className="truncate text-xs font-medium text-zinc-900">
+                                    </span>
+                                    <span className="truncate text-xs font-medium text-white">
                                       {item.label}
                                     </span>
                                   </div>
-                                  <span className="shrink-0 text-xs font-medium text-zinc-900 tabular-nums">
+                                  <span className="shrink-0 font-mono text-xs font-medium text-white tabular-nums">
                                     {item.tokens.toLocaleString()} tokens{" "}
-                                    <span className="font-normal text-zinc-500">
+                                    <span className="font-normal text-slate-400">
                                       ({share}%)
                                     </span>
                                   </span>
                                 </div>
 
-                                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-stone-100">
+                                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
                                   <div
-                                    className="h-full rounded-full bg-teal-700"
+                                    className="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-500"
                                     style={{ width: `${Math.max(share, 2)}%` }}
                                   />
                                 </div>
 
                                 {itemFiles.length > 0 && (
-                                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                  <div className="mt-3 flex flex-wrap items-center gap-2">
                                     {itemFiles.map((filePath) => (
                                       <span
                                         key={filePath}
-                                        className="inline-flex max-w-full items-center gap-1 rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5 font-mono text-[11px] text-zinc-700"
+                                        className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-xs text-slate-200"
                                       >
                                         <FileCode2
-                                          className="h-3 w-3 shrink-0 text-zinc-400"
+                                          className="h-3.5 w-3.5 shrink-0 text-slate-400"
                                           strokeWidth={1.5}
                                           aria-hidden="true"
                                         />
@@ -248,8 +281,8 @@ export function UsageActivityList({
           </ul>
 
           {total > limit && (
-            <div className="flex items-center justify-between border-t border-stone-200 px-5 py-3">
-              <p className="text-xs text-zinc-500 tabular-nums">
+            <div className="flex items-center justify-between border-t border-white/[0.08] px-6 py-3">
+              <p className="font-mono text-xs text-slate-400 tabular-nums">
                 Showing {offset + 1}–{Math.min(offset + items.length, total)} of {total}
               </p>
               <div className="flex items-center gap-2">

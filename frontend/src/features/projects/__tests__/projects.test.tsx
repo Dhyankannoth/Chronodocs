@@ -35,6 +35,8 @@ describe("ProjectsPage", () => {
       screen.getByText(TEST_PROJECT_LIST_ITEM.last_synced_commit_sha!.slice(0, 7)),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /new project/i })).toBeEnabled();
+    expect(screen.queryByText(/token budget/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/recent runs/i)).not.toBeInTheDocument();
   });
 
   it("shows empty state when there are no projects", async () => {

@@ -1,0 +1,200 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="717" viewBox="0 0 1200 717" fill="none">
+  <defs>
+    <clipPath id="wsClip">
+      <rect width="1200" height="717" rx="8"/>
+    </clipPath>
+    <linearGradient id="previewGlow" x1="760" y1="0" x2="1200" y2="717" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#14b8a6" stop-opacity="0.10"/>
+      <stop offset="0.6" stop-color="#0f766e" stop-opacity="0.03"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#wsClip)">
+    <!-- Base surfaces matching Payload dark live-preview -->
+    <rect width="1200" height="717" fill="#141414"/>
+
+    <!-- Left Sidebar (216px) -->
+    <rect width="216" height="717" fill="#111112"/>
+    <line x1="216" y1="0" x2="216" y2="717" stroke="#ffffff" stroke-opacity="0.08"/>
+
+    <!-- Top user / workspace bar -->
+    <rect x="0" y="0" width="216" height="50" fill="#111112"/>
+    <line x1="0" y1="50" x2="216" y2="50" stroke="#ffffff" stroke-opacity="0.07"/>
+    <circle cx="24" cy="25" r="9" fill="#27272a"/>
+    <text x="24" y="29" text-anchor="middle" fill="#e4e4e7" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="9.5" font-weight="600">M</text>
+    <text x="41" y="29" fill="#d4d4d8" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="500">maya@chronodoc.dev</text>
+
+    <!-- Nav items -->
+    <g font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">
+      <rect x="12" y="66" width="192" height="30" rx="5" fill="#1c1c1e"/>
+      <rect x="22" y="76" width="10" height="10" rx="2" stroke="#a1a1aa" stroke-width="1.2"/>
+      <text x="40" y="85.5" fill="#e4e4e7" font-weight="500">Projects</text>
+      <text x="192" y="85" text-anchor="end" fill="#71717a" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">2/2</text>
+
+      <rect x="22" y="108" width="10" height="10" rx="2" stroke="#71717a" stroke-width="1.2"/>
+      <text x="40" y="117.5" fill="#a1a1aa">Pending Updates</text>
+      <rect x="172" y="105" width="22" height="17" rx="8.5" fill="#14b8a6" fill-opacity="0.22"/>
+      <text x="183" y="117" text-anchor="middle" fill="#2dd4bf" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600">2</text>
+
+      <rect x="22" y="140" width="10" height="10" rx="2" stroke="#71717a" stroke-width="1.2"/>
+      <text x="40" y="149.5" fill="#a1a1aa">Jobs</text>
+
+      <rect x="22" y="172" width="10" height="10" rx="2" stroke="#71717a" stroke-width="1.2"/>
+      <text x="40" y="181.5" fill="#a1a1aa">Token Usage</text>
+    </g>
+
+    <line x1="16" y1="204" x2="200" y2="204" stroke="#ffffff" stroke-opacity="0.06"/>
+    <text x="20" y="230" fill="#71717a" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" letter-spacing="1.2">DOCUMENTS</text>
+
+    <!-- Document rail -->
+    <g font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">
+      <rect x="10" y="246" width="196" height="32" rx="5" fill="#222225"/>
+      <rect x="10" y="252" width="2.5" height="20" rx="1.25" fill="#14b8a6"/>
+      <text x="24" y="266.5" fill="#ffffff" font-weight="500">API Reference</text>
+
+      <text x="24" y="302" fill="#a1a1aa">Authentication &amp; OAuth</text>
+      <text x="24" y="336" fill="#a1a1aa">GitHub Webhooks</text>
+      <text x="24" y="370" fill="#a1a1aa">Hybrid RAG Search</text>
+      <text x="24" y="404" fill="#a1a1aa">Roles &amp; Limits</text>
+      <text x="24" y="438" fill="#a1a1aa">Token Ledger</text>
+      <text x="24" y="472" fill="#71717a">Revision History</text>
+    </g>
+
+    <line x1="16" y1="504" x2="200" y2="504" stroke="#ffffff" stroke-opacity="0.06"/>
+    <text x="20" y="530" fill="#71717a" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" letter-spacing="1.2">SYNC MODE</text>
+    <g font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">
+      <circle cx="26" cy="558" r="3.5" fill="#14b8a6"/>
+      <text x="38" y="562" fill="#d4d4d8">auto · 4 sections</text>
+      <circle cx="26" cy="588" r="3.5" fill="#71717a"/>
+      <text x="38" y="592" fill="#a1a1aa">manual · 2 locked</text>
+    </g>
+
+    <!-- Bottom quota bar -->
+    <rect x="16" y="646" width="184" height="52" rx="6" fill="#18181a" stroke="#ffffff" stroke-opacity="0.07"/>
+    <text x="28" y="666" fill="#71717a" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5">Token balance</text>
+    <text x="188" y="666" text-anchor="end" fill="#e4e4e7" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="500">12,450</text>
+    <rect x="28" y="678" width="160" height="4" rx="2" fill="#27272a"/>
+    <rect x="28" y="678" width="108" height="4" rx="2" fill="#14b8a6"/>
+
+    <!-- Top Breadcrumb Header (center + right) -->
+    <line x1="216" y1="50" x2="1200" y2="50" stroke="#ffffff" stroke-opacity="0.08"/>
+    <text x="242" y="30" fill="#71717a" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12">Atlas API  /  Docs  /  </text>
+    <text x="364" y="30" fill="#e4e4e7" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="500">API Reference</text>
+
+    <!-- Top-right action pills -->
+    <rect x="938" y="12" width="106" height="26" rx="4" fill="#1d1d20" stroke="#ffffff" stroke-opacity="0.1"/>
+    <text x="991" y="29" text-anchor="middle" fill="#d4d4d8" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">409 Guard · v14</text>
+    <rect x="1056" y="12" width="122" height="26" rx="4" fill="#f4f4f5"/>
+    <text x="1117" y="29" text-anchor="middle" fill="#09090b" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600">Approve update</text>
+
+    <!-- Center Editor / Diff Review Pane (216px -> 726px) -->
+    <line x1="726" y1="50" x2="726" y2="717" stroke="#ffffff" stroke-opacity="0.08"/>
+
+    <!-- Doc Title & Meta -->
+    <text x="248" y="96" fill="#fafafa" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="22" font-weight="600" letter-spacing="-0.4">API Reference: Reviewable Diff Sync</text>
+    <text x="248" y="122" fill="#71717a" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">Updated 4m ago · main@8f3a2c1 · 1 pending update</text>
+
+    <line x1="248" y1="142" x2="698" y2="142" stroke="#ffffff" stroke-opacity="0.07"/>
+
+    <!-- Sync Mode Field Card -->
+    <text x="248" y="172" fill="#a1a1aa" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="500">Section Sync Mode</text>
+    <rect x="248" y="182" width="450" height="44" rx="5" fill="#1a1a1c" stroke="#ffffff" stroke-opacity="0.1"/>
+    <rect x="256" y="190" width="212" height="28" rx="4" fill="#14b8a6" fill-opacity="0.16" stroke="#14b8a6" stroke-opacity="0.4"/>
+    <circle cx="272" cy="204" r="3" fill="#2dd4bf"/>
+    <text x="283" y="208" fill="#e4e4e7" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="500">Auto-sync on push to main</text>
+    <text x="582" y="208" text-anchor="middle" fill="#71717a" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">Manual lock</text>
+
+    <!-- Document Slug & Branch -->
+    <text x="248" y="256" fill="#a1a1aa" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="500">Linked Source Files</text>
+    <rect x="248" y="266" width="450" height="38" rx="5" fill="#1a1a1c" stroke="#ffffff" stroke-opacity="0.1"/>
+    <text x="262" y="289" fill="#d4d4d8" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">backend/app/generation/router.py · docs/api-reference.md</text>
+
+    <!-- Unified Diff Card -->
+    <text x="248" y="334" fill="#a1a1aa" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="500">Proposed Section Diff</text>
+    <rect x="248" y="344" width="450" height="278" rx="6" fill="#101012" stroke="#ffffff" stroke-opacity="0.1"/>
+
+    <!-- Diff Header -->
+    <rect x="248" y="344" width="450" height="32" rx="6" fill="#18181b"/>
+    <line x1="248" y1="376" x2="698" y2="376" stroke="#ffffff" stroke-opacity="0.07"/>
+    <text x="262" y="364" fill="#a1a1aa" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">@@ -42,8 +42,10 @@ ## Generation Endpoints</text>
+
+    <!-- Diff Lines -->
+    <g font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">
+      <text x="262" y="402" fill="#a1a1aa">  Triggers async full-repo doc generation:</text>
+
+      <rect x="249" y="414" width="448" height="24" fill="#ef4444" fill-opacity="0.14"/>
+      <text x="262" y="430" fill="#fca5a5">- GET  /v1/docs/generate?repo=url</text>
+
+      <rect x="249" y="438" width="448" height="24" fill="#ef4444" fill-opacity="0.14"/>
+      <text x="262" y="454" fill="#fca5a5">- Returns 200 with blocking response body</text>
+
+      <rect x="249" y="468" width="448" height="24" fill="#14b8a6" fill-opacity="0.16"/>
+      <text x="262" y="484" fill="#5eead4">+ POST /projects/{id}/generate</text>
+
+      <rect x="249" y="492" width="448" height="24" fill="#14b8a6" fill-opacity="0.16"/>
+      <text x="262" y="508" fill="#5eead4">+ Returns 202 Accepted with job_id for polling</text>
+
+      <rect x="249" y="516" width="448" height="24" fill="#14b8a6" fill-opacity="0.16"/>
+      <text x="262" y="532" fill="#5eead4">+ Atomic token hold prevents concurrent overrun</text>
+
+      <text x="262" y="566" fill="#71717a">  Role required: Owner or Editor (403 otherwise)</text>
+      <text x="262" y="590" fill="#71717a">  Base version: v14 · Conflict check enabled</text>
+    </g>
+
+    <!-- Bottom action strip inside center pane -->
+    <rect x="248" y="644" width="136" height="36" rx="5" fill="#f4f4f5"/>
+    <text x="316" y="666" text-anchor="middle" fill="#09090b" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="600">Approve &amp; merge</text>
+
+    <rect x="396" y="644" width="96" height="36" rx="5" fill="#1c1c1e" stroke="#ffffff" stroke-opacity="0.12"/>
+    <text x="444" y="666" text-anchor="middle" fill="#d4d4d8" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">Reject</text>
+
+    <text x="698" y="666" text-anchor="end" fill="#71717a" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">diffLines · +3 −2</text>
+
+    <!-- Right Live Rendered Preview Pane (726px -> 1200px) -->
+    <rect x="727" y="51" width="473" height="666" fill="#0d0d0f"/>
+    <rect x="727" y="51" width="473" height="666" fill="url(#previewGlow)"/>
+
+    <!-- Preview header badge -->
+    <rect x="758" y="74" width="98" height="22" rx="4" fill="#1a1a1d" stroke="#ffffff" stroke-opacity="0.1"/>
+    <text x="807" y="89" text-anchor="middle" fill="#a1a1aa" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5">Live Preview</text>
+    <text x="1168" y="89" text-anchor="end" fill="#2dd4bf" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">sanitized · safe</text>
+
+    <!-- Rendered doc preview -->
+    <text x="758" y="142" fill="#fafafa" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="27" font-weight="600" letter-spacing="-0.8">Generation</text>
+    <text x="758" y="174" fill="#fafafa" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="27" font-weight="600" letter-spacing="-0.8">Endpoints</text>
+
+    <text x="758" y="216" fill="#a1a1aa" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5">Full-repository generation runs in the background</text>
+    <text x="758" y="238" fill="#a1a1aa" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5">with atomic token holds and live progress polling.</text>
+
+    <!-- Preview code block -->
+    <rect x="758" y="264" width="410" height="142" rx="6" fill="#141416" stroke="#ffffff" stroke-opacity="0.09"/>
+    <text x="776" y="290" fill="#71717a" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">POST /projects/{id}/generate</text>
+    <line x1="758" y1="304" x2="1168" y2="304" stroke="#ffffff" stroke-opacity="0.07"/>
+    <g font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
+      <text x="776" y="330" fill="#e4e4e7">{</text>
+      <text x="794" y="352"><tspan fill="#5eead4">"job_id"</tspan><tspan fill="#e4e4e7">: </tspan><tspan fill="#fde68a">"job_01j8f3a2"</tspan><tspan fill="#e4e4e7">,</tspan></text>
+      <text x="794" y="374"><tspan fill="#5eead4">"status"</tspan><tspan fill="#e4e4e7">: </tspan><tspan fill="#86efac">"queued"</tspan><tspan fill="#e4e4e7">,</tspan></text>
+      <text x="794" y="394"><tspan fill="#5eead4">"hold_tokens"</tspan><tspan fill="#e4e4e7">: </tspan><tspan fill="#93c5fd">4200</tspan></text>
+    </g>
+
+    <!-- Preview callout card -->
+    <rect x="758" y="432" width="410" height="106" rx="6" fill="#141416" stroke="#14b8a6" stroke-opacity="0.28"/>
+    <text x="778" y="460" fill="#2dd4bf" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600">VERSION SAFETY</text>
+    <text x="778" y="486" fill="#e4e4e7" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13">Manual edits and locked sections are never</text>
+    <text x="778" y="508" fill="#a1a1aa" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13">overwritten silently by webhook pushes.</text>
+
+    <!-- Preview search & usage strip -->
+    <rect x="758" y="566" width="410" height="58" rx="6" fill="#141416" stroke="#ffffff" stroke-opacity="0.08"/>
+    <circle cx="782" cy="595" r="7" stroke="#2dd4bf" stroke-width="1.4"/>
+    <line x1="787" y1="600" x2="792" y2="605" stroke="#2dd4bf" stroke-width="1.4"/>
+    <text x="804" y="592" fill="#e4e4e7" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="500">Hybrid RAG Search</text>
+    <text x="804" y="610" fill="#71717a" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">FTS + pgvector HNSW · RRF</text>
+    <text x="1150" y="599" text-anchor="end" fill="#2dd4bf" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="500">0.94</text>
+
+    <!-- Preview footer -->
+    <line x1="758" y1="652" x2="1168" y2="652" stroke="#ffffff" stroke-opacity="0.07"/>
+    <text x="758" y="678" fill="#71717a" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">Tokens: 12,450 left</text>
+    <text x="1168" y="678" text-anchor="end" fill="#71717a" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">RBAC: Owner</text>
+  </g>
+</svg>

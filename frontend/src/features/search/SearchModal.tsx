@@ -5,7 +5,7 @@ import { FileText, Loader2, Search } from "lucide-react";
 import { searchProject } from "../../api/client";
 import { queryKeys } from "../../api/queryKeys";
 import type { SearchHitOut, SyncMode } from "../../api/types";
-import { AlertBanner, Modal, SyncModeDot } from "../../components/ui";
+import { AlertBanner, DS_INPUT, Modal, SyncModeDot } from "../../components/ui";
 
 type SyncFilter = "all" | SyncMode;
 
@@ -96,7 +96,7 @@ export function SearchModal({
       <div className="space-y-4">
         <div className="relative">
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
             strokeWidth={1.5}
             aria-hidden="true"
           />
@@ -107,12 +107,12 @@ export function SearchModal({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search sections..."
             aria-label="Search documentation"
-            className="h-10 w-full rounded-lg border border-stone-200 bg-white pl-9 pr-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+            className={`h-10 ${DS_INPUT} pl-9 pr-3`}
           />
         </div>
 
         <div
-          className="inline-flex items-center rounded-lg border border-stone-200 bg-stone-50 p-0.5"
+          className="inline-flex items-center rounded-ui-sm border border-hairline bg-layer-1 p-0.5"
           role="group"
           aria-label="Filter by sync mode"
         >
@@ -124,10 +124,10 @@ export function SearchModal({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setSyncFilter(item.value)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 ${
+                className={`rounded-[3px] px-2.5 py-1 text-xs font-medium transition-colors duration-[140ms] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan ${
                   active
-                    ? "bg-white text-zinc-900 border border-stone-200"
-                    : "text-zinc-600 border border-transparent hover:text-zinc-900"
+                    ? "border border-hairline bg-layer-4 text-ink-display"
+                    : "border border-transparent text-ink-muted hover:text-ink-body"
                 }`}
               >
                 {item.label}
@@ -138,13 +138,13 @@ export function SearchModal({
 
         <div className="min-h-[160px]">
           {!hasTyped ? (
-            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-stone-200 bg-stone-50/50 px-4 py-10 text-center">
+            <div className="flex flex-col items-center justify-center rounded-ui-md border border-dashed border-hairline-strong bg-layer-1 px-4 py-10 text-center">
               <Search
-                className="mb-2 h-5 w-5 text-zinc-400"
+                className="mb-2 h-5 w-5 text-ink-muted"
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
-              <p className="text-sm text-zinc-600">
+              <p className="text-[13px] text-ink-secondary">
                 Type a keyword or phrase to search documentation sections.
               </p>
             </div>
@@ -154,63 +154,63 @@ export function SearchModal({
             </AlertBanner>
           ) : isWaitingDebounce || searchQuery.isFetching ? (
             <div
-              className="flex items-center justify-center gap-2 py-10 text-sm text-zinc-500"
+              className="flex items-center justify-center gap-2 py-10 text-[13px] text-ink-muted"
               role="status"
             >
               <Loader2
-                className="h-4 w-4 animate-spin text-zinc-400"
+                className="h-4 w-4 animate-spin text-accent-teal-solid"
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
               <span>Searching</span>
             </div>
           ) : hits.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-stone-200 bg-stone-50/50 px-4 py-10 text-center">
+            <div className="flex flex-col items-center justify-center rounded-ui-md border border-dashed border-hairline-strong bg-layer-1 px-4 py-10 text-center">
               <FileText
-                className="mb-2 h-5 w-5 text-zinc-400"
+                className="mb-2 h-5 w-5 text-ink-muted"
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
-              <p className="text-sm font-medium text-zinc-900">
+              <p className="text-[13px] font-medium text-ink-display">
                 No matching sections
               </p>
-              <p className="mt-1 text-xs text-zinc-600">
+              <p className="mt-1 text-xs text-ink-secondary">
                 Try a different search term or adjust the sync mode filter.
               </p>
             </div>
           ) : (
-            <ul className="divide-y divide-stone-200 overflow-hidden rounded-lg border border-stone-200 bg-white">
+            <ul className="divide-y divide-hairline-subtle overflow-hidden rounded-ui-md border border-hairline bg-layer-1">
               {hits.map((hit) => (
                 <li key={hit.section_id}>
                   <button
                     type="button"
                     onClick={() => handleSelectHit(hit)}
-                    className="flex w-full flex-col gap-1.5 px-3.5 py-3 text-left transition-colors hover:bg-stone-50 focus-visible:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-700"
+                    className="group flex w-full flex-col gap-1.5 px-3.5 py-3 text-left transition-colors duration-[140ms] hover:bg-layer-3 focus-visible:bg-layer-3 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-[-1px]"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="truncate text-xs text-zinc-500">
+                        <p className="truncate text-xs text-ink-muted">
                           {hit.document_title}
                         </p>
-                        <p className="truncate text-sm font-semibold text-zinc-900">
+                        <p className="truncate text-sm font-medium text-ink-link group-hover:underline">
                           {hit.section_heading}
                         </p>
                       </div>
                       <span
-                        className="shrink-0 rounded-md border border-stone-200 bg-stone-50 px-1.5 py-0.5 text-xs font-medium text-zinc-700 tabular-nums"
+                        className="shrink-0 rounded-ui-sm border border-hairline bg-layer-4 px-1.5 py-0.5 font-mono text-xs font-medium text-ink-body tabular-nums"
                         title="Relevance score"
                       >
                         {hit.score.toFixed(2)}
                       </span>
                     </div>
 
-                    <p className="line-clamp-2 text-xs leading-relaxed text-zinc-600">
+                    <p className="line-clamp-2 text-xs leading-relaxed text-ink-secondary">
                       {buildSnippet(hit.content)}
                     </p>
 
                     <div className="flex items-center gap-3 pt-0.5">
                       <SyncModeDot mode={hit.sync_mode} />
-                      <span className="text-xs text-zinc-500 tabular-nums">
+                      <span className="font-mono text-xs text-ink-muted tabular-nums">
                         v{hit.version}
                       </span>
                     </div>

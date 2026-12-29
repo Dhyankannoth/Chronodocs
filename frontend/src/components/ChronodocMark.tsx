@@ -27,7 +27,7 @@ export function ChronodocMark({ className = "h-5 w-5" }: ChronodocMarkProps) {
       />
       <path
         d="M17 7h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9"
-        stroke="#0f766e"
+        stroke="#2dd4bf"
         strokeWidth="1.6"
         strokeLinecap="round"
       />

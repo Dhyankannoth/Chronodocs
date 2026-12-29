@@ -3,7 +3,7 @@ import { Check, Copy, GitCommitHorizontal, KeyRound, Webhook } from "lucide-reac
 import { ApiError, getWebhookEndpointUrl, rotateWebhookSecret } from "../../api/client";
 import type { ProjectOut } from "../../api/types";
 import { formatShortSha } from "../../lib/rbac";
-import { AlertBanner, Button } from "../../components/ui";
+import { AlertBanner, Button, DS_CARD, DS_CARD_INSET, DS_INPUT } from "../../components/ui";
 
 async function copyText(text: string): Promise<boolean> {
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -84,23 +84,29 @@ export function WebhookSettingsPanel({ project }: { project: ProjectOut }) {
   }
 
   return (
-    <section className="rounded-xl border border-stone-200 bg-white">
-      <div className="flex flex-col gap-3 border-b border-stone-200 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
+    <section className={DS_CARD}>
+      <div className="flex flex-col gap-3 border-b border-hairline-subtle px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <Webhook className="h-4 w-4 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-zinc-900">GitHub webhook</h2>
+            <Webhook className="h-4 w-4 text-ink-muted" strokeWidth={1.5} aria-hidden="true" />
+            <h2 className="text-[15px] font-medium tracking-[-0.02em] text-ink-display">
+              GitHub webhook
+            </h2>
           </div>
-          <p className="mt-1 text-xs text-zinc-500">
+          <p className="mt-1 text-xs text-ink-muted">
             Receive push events to keep documentation synchronized with your repository.
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs text-zinc-600">
-          <GitCommitHorizontal className="h-3.5 w-3.5 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
+        <div className="inline-flex items-center gap-1.5 rounded-ui-sm border border-hairline bg-layer-1 px-2.5 py-1 text-xs text-ink-secondary">
+          <GitCommitHorizontal
+            className="h-3.5 w-3.5 text-ink-muted"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
           <span>Last synced</span>
           <span
-            className="font-mono font-medium text-zinc-900"
+            className="font-mono font-medium text-ink-display tabular-nums"
             title={project.last_synced_commit_sha ?? undefined}
           >
             {formatShortSha(project.last_synced_commit_sha)}
@@ -112,7 +118,7 @@ export function WebhookSettingsPanel({ project }: { project: ProjectOut }) {
         <div>
           <label
             htmlFor="webhook-payload-url"
-            className="block text-xs font-medium text-zinc-700"
+            className="block text-xs font-medium text-ink-secondary"
           >
             Payload URL
           </label>
@@ -122,7 +128,7 @@ export function WebhookSettingsPanel({ project }: { project: ProjectOut }) {
               type="text"
               readOnly
               value={endpointUrl}
-              className="h-9 min-w-0 flex-1 rounded-lg border border-stone-200 bg-stone-50 px-3 font-mono text-xs text-zinc-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+              className={`min-w-0 flex-1 ${DS_INPUT} font-mono text-xs`}
             />
             <Button
               variant="secondary"
@@ -132,7 +138,7 @@ export function WebhookSettingsPanel({ project }: { project: ProjectOut }) {
             >
               {copiedUrl ? (
                 <>
-                  <Check className="h-4 w-4 text-teal-700" strokeWidth={1.5} aria-hidden="true" />
+                  <Check className="h-4 w-4 text-accent-teal-solid" strokeWidth={1.5} aria-hidden="true" />
                   <span>Copied</span>
                 </>
               ) : (
@@ -145,25 +151,39 @@ export function WebhookSettingsPanel({ project }: { project: ProjectOut }) {
           </div>
         </div>
 
-        <div className="rounded-lg border border-stone-200 bg-stone-50/70 px-4 py-3">
-          <p className="text-xs font-medium text-zinc-800">Setup checklist</p>
-          <ul className="mt-2 space-y-1.5 text-xs text-zinc-600">
+        <div className={`${DS_CARD_INSET} px-4 py-3`}>
+          <p className="text-xs font-medium text-ink-display">Setup checklist</p>
+          <ul className="mt-2 space-y-1.5 text-xs text-ink-secondary">
             <li className="flex items-start gap-2">
-              <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-teal-700" aria-hidden="true" />
+              <span
+                className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-teal-solid"
+                aria-hidden="true"
+              />
               <span>
-                Content type: <code className="font-mono text-zinc-900">application/json</code>
+                Content type:{" "}
+                <code className="font-mono text-ink-display">application/json</code>
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-teal-700" aria-hidden="true" />
+              <span
+                className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-teal-solid"
+                aria-hidden="true"
+              />
               <span>
-                Events: select <span className="font-medium text-zinc-900">Just the push event</span>
+                Events: select{" "}
+                <span className="font-medium text-ink-display">Just the push event</span>
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-teal-700" aria-hidden="true" />
+              <span
+                className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-teal-solid"
+                aria-hidden="true"
+              />
               <span>
-                Target branch: <code className="font-mono text-zinc-900">{project.default_branch}</code>
+                Target branch:{" "}
+                <code className="font-mono text-ink-display">
+                  {project.default_branch}
+                </code>
               </span>
             </li>
           </ul>
@@ -179,14 +199,14 @@ export function WebhookSettingsPanel({ project }: { project: ProjectOut }) {
           <div
             role="status"
             aria-label="New webhook secret"
-            className="rounded-lg border border-amber-200 bg-amber-50/70 p-4"
+            className="rounded-ui-md border border-status-warning-border bg-status-warning-bg p-4"
           >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <p className="text-sm font-medium text-amber-950">
+                <p className="text-[13px] font-medium text-status-warning-fg">
                   Save this webhook secret now
                 </p>
-                <p className="mt-0.5 text-xs text-amber-900/90">
+                <p className="mt-0.5 text-xs text-ink-body">
                   For security, this secret is shown only once and cannot be retrieved again after you dismiss it.
                 </p>
               </div>
@@ -197,7 +217,7 @@ export function WebhookSettingsPanel({ project }: { project: ProjectOut }) {
             <div className="mt-3 flex items-center gap-2">
               <code
                 data-testid="webhook-secret-value"
-                className="min-w-0 flex-1 overflow-x-auto rounded-lg border border-amber-200 bg-white px-3 py-2 font-mono text-xs text-zinc-900 select-all"
+                className="min-w-0 flex-1 overflow-x-auto rounded-ui-sm border border-status-warning-border bg-layer-1 px-3 py-2 font-mono text-xs text-ink-display select-all"
               >
                 {ephemeralSecret}
               </code>
@@ -209,7 +229,7 @@ export function WebhookSettingsPanel({ project }: { project: ProjectOut }) {
               >
                 {copiedSecret ? (
                   <>
-                    <Check className="h-4 w-4 text-teal-700" strokeWidth={1.5} aria-hidden="true" />
+                    <Check className="h-4 w-4 text-accent-teal-solid" strokeWidth={1.5} aria-hidden="true" />
                     <span>Copied</span>
                   </>
                 ) : (
@@ -223,8 +243,8 @@ export function WebhookSettingsPanel({ project }: { project: ProjectOut }) {
           </div>
         )}
 
-        <div className="flex flex-col gap-3 border-t border-stone-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-zinc-500">
+        <div className="flex flex-col gap-3 border-t border-hairline-subtle pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-ink-muted">
             Generating a new secret immediately invalidates any previously configured webhook secret.
           </p>
           <Button
@@ -234,7 +254,9 @@ export function WebhookSettingsPanel({ project }: { project: ProjectOut }) {
             onClick={handleRotateSecret}
           >
             <KeyRound className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-            <span>{hasRotated ? "Rotate webhook secret" : "Generate webhook secret"}</span>
+            <span>
+              {hasRotated ? "Rotate webhook secret" : "Generate webhook secret"}
+            </span>
           </Button>
         </div>
       </div>

@@ -5,7 +5,25 @@ import {
 } from "react";
 import { AlertCircle, CheckCircle2, Info, Loader2, X } from "lucide-react";
 
-type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
+const AMBIENT_VIDEO_URL =
+  "https://assets.21st.dev/42nd/studio/e7a55714bccaf7e89812e8793442a0b795a2a041a01051a4490ef5392799b56d/assets/glass.mp4";
+
+export const DS_CARD =
+  "rounded-ui-lg border border-hairline bg-layer-2/82 backdrop-blur-md";
+
+export const DS_CARD_INSET =
+  "rounded-ui-md border border-hairline-subtle bg-layer-3/85";
+
+export const DS_INPUT =
+  "h-9 w-full rounded-ui-sm border border-hairline bg-layer-1 px-3 text-sm text-ink-body placeholder:text-ink-muted transition-[border-color] duration-[140ms] ease-signature hover:border-hairline-strong focus:border-hairline-emphasis focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2";
+
+export const DS_TEXTAREA =
+  "w-full rounded-ui-sm border border-hairline bg-layer-1 px-3 py-2.5 text-sm leading-relaxed text-ink-body placeholder:text-ink-muted transition-[border-color] duration-[140ms] ease-signature hover:border-hairline-strong focus:border-hairline-emphasis focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2";
+
+export const DS_SELECT =
+  "h-9 rounded-ui-sm border border-hairline bg-layer-1 px-2.5 text-xs font-medium text-ink-body transition-[border-color] duration-[140ms] ease-signature hover:border-hairline-strong focus:border-hairline-emphasis focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2";
+
+type ButtonVariant = "primary" | "teal" | "secondary" | "danger" | "ghost";
 type ButtonSize = "sm" | "md";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -16,18 +34,20 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-zinc-900 text-white border-transparent hover:bg-zinc-800 focus-visible:ring-teal-700",
+    "bg-ink-display text-ink-inverse border-transparent hover:bg-ink-body active:opacity-90",
+  teal:
+    "bg-accent-teal-solid text-ink-inverse border-transparent hover:opacity-90 active:opacity-80",
   secondary:
-    "bg-white text-zinc-900 border-stone-200 hover:bg-stone-50 focus-visible:ring-teal-700",
+    "bg-layer-4 text-ink-body border-hairline hover:border-hairline-strong hover:text-ink-display active:bg-layer-3",
   danger:
-    "bg-red-700 text-white border-transparent hover:bg-red-800 focus-visible:ring-red-600",
+    "bg-status-danger-bg text-status-danger-fg border-status-danger-border hover:bg-red-500/25 active:bg-red-500/30",
   ghost:
-    "bg-transparent text-zinc-600 border-transparent hover:bg-stone-100 hover:text-zinc-900 focus-visible:ring-teal-700",
+    "bg-transparent text-ink-secondary border-transparent hover:bg-layer-3 hover:text-ink-display active:bg-layer-4",
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
   sm: "h-8 px-2.5 text-xs gap-1.5",
-  md: "h-9 px-3.5 text-sm gap-2",
+  md: "h-9 px-3.5 text-[13px] gap-2",
 };
 
 export function Button({
@@ -44,7 +64,8 @@ export function Button({
     <button
       type={type}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center rounded-lg border font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:opacity-50 ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
+      aria-busy={loading || undefined}
+      className={`inline-flex items-center justify-center rounded-ui-md border font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity] duration-[140ms] ease-signature focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 disabled:opacity-45 disabled:cursor-not-allowed ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
       {...rest}
     >
       {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
@@ -56,11 +77,11 @@ export function Button({
 type BadgeTone = "neutral" | "teal" | "green" | "red" | "amber";
 
 const badgeTones: Record<BadgeTone, string> = {
-  neutral: "bg-stone-100 text-zinc-700 border-stone-200",
-  teal: "bg-teal-50 text-teal-800 border-teal-200",
-  green: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  red: "bg-red-50 text-red-800 border-red-200",
-  amber: "bg-amber-50 text-amber-800 border-amber-200",
+  neutral: "bg-layer-4 text-ink-secondary border-hairline",
+  teal: "bg-accent-teal-bg text-accent-teal-fg border-accent-teal-border",
+  green: "bg-status-success-bg text-status-success-fg border-status-success-border",
+  red: "bg-status-danger-bg text-status-danger-fg border-status-danger-border",
+  amber: "bg-status-warning-bg text-status-warning-fg border-status-warning-border",
 };
 
 export function Badge({
@@ -74,7 +95,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${badgeTones[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-ui-sm border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${badgeTones[tone]} ${className}`}
     >
       {children}
     </span>
@@ -83,10 +104,10 @@ export function Badge({
 
 export function SyncModeDot({ mode }: { mode: "auto" | "manual" }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 whitespace-nowrap">
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary whitespace-nowrap">
       <span
-        className={`h-2 w-2 rounded-full ${
-          mode === "auto" ? "bg-teal-700" : "bg-stone-400"
+        className={`h-[7px] w-[7px] rounded-full ${
+          mode === "auto" ? "bg-accent-teal-solid" : "bg-ink-muted"
         }`}
         aria-hidden="true"
       />
@@ -98,10 +119,22 @@ export function SyncModeDot({ mode }: { mode: "auto" | "manual" }) {
 type AlertTone = "info" | "success" | "error" | "warning";
 
 const alertStyles: Record<AlertTone, { box: string; icon: typeof Info }> = {
-  info: { box: "bg-stone-50 border-stone-200 text-zinc-800", icon: Info },
-  success: { box: "bg-emerald-50 border-emerald-200 text-emerald-900", icon: CheckCircle2 },
-  error: { box: "bg-red-50 border-red-200 text-red-900", icon: AlertCircle },
-  warning: { box: "bg-amber-50 border-amber-200 text-amber-900", icon: AlertCircle },
+  info: {
+    box: "bg-status-info-bg border-status-info-border text-status-info-fg",
+    icon: Info,
+  },
+  success: {
+    box: "bg-status-success-bg border-status-success-border text-status-success-fg",
+    icon: CheckCircle2,
+  },
+  error: {
+    box: "bg-status-danger-bg border-status-danger-border text-status-danger-fg",
+    icon: AlertCircle,
+  },
+  warning: {
+    box: "bg-status-warning-bg border-status-warning-border text-status-warning-fg",
+    icon: AlertCircle,
+  },
 };
 
 export function AlertBanner({
@@ -121,12 +154,12 @@ export function AlertBanner({
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
-      className={`flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm ${box} ${className}`}
+      className={`flex items-start gap-2.5 rounded-ui-md border px-3.5 py-2.5 text-[13px] ${box} ${className}`}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         {title && <p className="font-medium">{title}</p>}
-        <div className={title ? "mt-0.5 text-xs leading-relaxed opacity-90" : ""}>
+        <div className={title ? "mt-0.5 text-xs leading-relaxed opacity-95" : ""}>
           {children}
         </div>
       </div>
@@ -135,7 +168,7 @@ export function AlertBanner({
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss message"
-          className="rounded p-0.5 opacity-70 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+          className="rounded-ui-sm p-0.5 opacity-80 transition-opacity duration-[140ms] hover:opacity-100 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
         >
           <X className="h-3.5 w-3.5" strokeWidth={1.5} />
         </button>
@@ -172,7 +205,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/35 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-[5px]"
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -182,22 +215,27 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-xl border border-stone-200 bg-white p-6`}
+        className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-ui-lg border border-hairline-strong bg-layer-3 p-6 text-ink-body`}
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 id="modal-title" className="text-base font-semibold text-zinc-900">
+            <h2
+              id="modal-title"
+              className="text-[15px] font-medium tracking-[-0.02em] text-ink-display"
+            >
               {title}
             </h2>
             {description && (
-              <p className="mt-1 text-sm text-zinc-600">{description}</p>
+              <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
+                {description}
+              </p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-md p-1 text-zinc-500 transition-colors hover:bg-stone-100 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+            className="rounded-ui-sm p-1 text-ink-muted transition-colors duration-[140ms] hover:bg-layer-4 hover:text-ink-display focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
@@ -213,18 +251,44 @@ export function EmptyState({
   title,
   description,
   actions,
+  ambient = true,
 }: {
   icon?: ReactNode;
   title: string;
   description: string;
   actions?: ReactNode;
+  ambient?: boolean;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-stone-300 bg-stone-50/50 px-6 py-12 text-center">
-      {icon && <div className="mb-3 text-zinc-400">{icon}</div>}
-      <h3 className="text-sm font-semibold text-zinc-900">{title}</h3>
-      <p className="mt-1 max-w-md text-sm text-zinc-600">{description}</p>
-      {actions && <div className="mt-5 flex flex-wrap items-center justify-center gap-2">{actions}</div>}
+    <div className="relative flex flex-col items-center justify-center overflow-hidden rounded-ui-lg border border-hairline bg-layer-0 px-6 py-12 text-center">
+      {ambient && (
+        <>
+          <video
+            src={AMBIENT_VIDEO_URL}
+            autoPlay
+            muted
+            loop
+            playsInline
+            aria-hidden="true"
+            className="ambient-backdrop-video"
+          />
+          <div className="ambient-backdrop-crt" aria-hidden="true" />
+        </>
+      )}
+      <div className="relative z-10 flex flex-col items-center">
+        {icon && <div className="mb-3 text-ink-muted">{icon}</div>}
+        <h3 className="text-[15px] font-medium tracking-[-0.02em] text-ink-display">
+          {title}
+        </h3>
+        <p className="mt-1 max-w-md text-[13px] leading-relaxed text-ink-secondary">
+          {description}
+        </p>
+        {actions && (
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+            {actions}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -232,11 +296,15 @@ export function EmptyState({
 export function Spinner({ label = "Loading" }: { label?: string }) {
   return (
     <div
-      className="flex items-center justify-center gap-2 py-12 text-sm text-zinc-500"
+      className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-muted"
       role="status"
       aria-live="polite"
     >
-      <Loader2 className="h-4 w-4 animate-spin text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
+      <Loader2
+        className="h-4 w-4 animate-spin text-accent-teal-solid"
+        strokeWidth={1.5}
+        aria-hidden="true"
+      />
       <span>{label}</span>
     </div>
   );

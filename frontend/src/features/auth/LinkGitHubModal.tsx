@@ -1,6 +1,6 @@
 import { GitBranch, Link2 } from "lucide-react";
 import { getOAuthLinkUrl } from "../../api/client";
-import { Button, Modal } from "../../components/ui";
+import { Button, DS_CARD_INSET, Modal } from "../../components/ui";
 import {
   savePendingGitHubIntent,
   type PendingGitHubIntent,
@@ -47,25 +47,25 @@ export function LinkGitHubModal({
       onClose={onClose}
     >
       <div className="space-y-4">
-        <div className="rounded-lg border border-stone-200 bg-stone-50 px-3.5 py-3 text-sm text-zinc-700">
+        <div className={`${DS_CARD_INSET} px-3.5 py-3 text-[13px] text-ink-body`}>
           {projectName && (
-            <p className="font-medium text-zinc-900">{projectName}</p>
+            <p className="font-medium text-ink-display">{projectName}</p>
           )}
           {repoUrl && (
-            <p className="mt-1 break-all font-mono text-xs text-zinc-600">
+            <p className="mt-1 break-all font-mono text-xs text-ink-secondary">
               {repoUrl}
             </p>
           )}
           {defaultBranch && (
-            <p className="mt-1.5 inline-flex items-center gap-1 font-mono text-xs text-zinc-500">
+            <p className="mt-1.5 inline-flex items-center gap-1 font-mono text-xs text-ink-muted">
               <GitBranch className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
               {defaultBranch}
             </p>
           )}
-          <p className="mt-2 text-xs text-zinc-600">{actionSummary}</p>
+          <p className="mt-2 text-xs text-ink-secondary">{actionSummary}</p>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-stone-100 pt-4">
+        <div className="flex items-center justify-end gap-2 border-t border-hairline-subtle pt-4">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

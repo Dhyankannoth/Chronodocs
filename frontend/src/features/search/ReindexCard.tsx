@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { reindexProject } from "../../api/client";
 import type { ProjectOut } from "../../api/types";
-import { AlertBanner, Button } from "../../components/ui";
+import { AlertBanner, Button, DS_CARD } from "../../components/ui";
 import { canEdit } from "../../lib/rbac";
 
 export function ReindexCard({ project }: { project: ProjectOut }) {
@@ -33,11 +33,13 @@ export function ReindexCard({ project }: { project: ProjectOut }) {
   }
 
   return (
-    <section className="rounded-xl border border-stone-200 bg-white p-5">
+    <section className={`${DS_CARD} p-5`}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-zinc-900">Search index</h2>
-          <p className="mt-1 text-sm text-zinc-600">
+          <h2 className="text-[15px] font-medium tracking-[-0.02em] text-ink-display">
+            Search index
+          </h2>
+          <p className="mt-1 text-[13px] text-ink-secondary">
             Rebuild semantic search embeddings across all documentation sections
             in this project.
           </p>
