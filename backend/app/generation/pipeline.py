@@ -1,5 +1,8 @@
+import ast
 import asyncio
+import inspect
 import logging
+import re
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 
@@ -28,7 +31,27 @@ logger = logging.getLogger(__name__)
 MAX_DOCS_PER_GEN = 8
 MAX_FILES_PER_DOC = 8
 DEFAULT_MAX_CHARS_PER_DOC = 48_000
+ANCHOR_FILES_MAX_CHARS = 5_000
+ANCHOR_FILES_MAX_COUNT = 4
 _TRUNCATION_MARKER = "\n... [truncated]"
+_OUTLINE_MARKER = "\n... [truncated; file outline follows]\n"
+
+_ANCHOR_BASENAME_PRIORITY = (
+    "readme.md",
+    "readme.markdown",
+    "pyproject.toml",
+    "package.json",
+    "requirements.txt",
+    "docker-compose.yml",
+    "docker-compose.yaml",
+    "dockerfile",
+)
+
+_TS_JS_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
+_TS_JS_OUTLINE_RE = re.compile(
+    r"^(?:import\s+.+|export\s+(?:default\s+)?(?:async\s+)?(?:function|class|interface|type|const|let|enum)\s+.+|"
+    r"(?:router|app)\.(?:get|post|put|patch|delete)\(.+)$"
+)
 
 
 def sanitize_doc_plan(
@@ -77,6 +100,8 @@ def sanitize_doc_plan(
                 slug=slug,
                 summary=doc.summary.strip(),
                 files_to_read=valid_files,
+                required_sections=[s.strip() for s in doc.required_sections if s.strip()][:8],
+                out_of_scope=doc.out_of_scope.strip(),
             )
         )
         if len(cleaned) >= max_docs:
@@ -85,33 +110,130 @@ def sanitize_doc_plan(
     return cleaned
 
 
+def _extract_python_outline(content: str) -> str:
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return ""
+
+    lines: list[str] = []
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            names = ", ".join(alias.name for alias in node.names)
+            lines.append(f"import {names}")
+        elif isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            names = ", ".join(alias.name for alias in node.names[:6])
+            lines.append(f"from {mod} import {names}")
+        elif isinstance(node, ast.ClassDef):
+            bases = ", ".join(ast.unparse(b) for b in node.bases) if node.bases else ""
+            header = f"class {node.name}({bases}):" if bases else f"class {node.name}:"
+            lines.append(header)
+            for item in node.body:
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    prefix = "async def" if isinstance(item, ast.AsyncFunctionDef) else "def"
+                    lines.append(f"  {prefix} {item.name}({ast.unparse(item.args)})")
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for dec in node.decorator_list:
+                try:
+                    lines.append(f"@{ast.unparse(dec)}")
+                except Exception:
+                    continue
+            prefix = "async def" if isinstance(node, ast.AsyncFunctionDef) else "def"
+            lines.append(f"{prefix} {node.name}({ast.unparse(node.args)})")
+
+    return "\n".join(lines)
+
+
+def _extract_ts_js_outline(content: str) -> str:
+    lines: list[str] = []
+    for raw in content.splitlines():
+        stripped = raw.strip()
+        if _TS_JS_OUTLINE_RE.match(stripped):
+            lines.append(stripped[:160])
+    return "\n".join(lines)
+
+
+def _summarize_oversized_file(path: str, content: str, share: int) -> str:
+    if share <= 0:
+        return ""
+    if share <= len(_TRUNCATION_MARKER):
+        return _TRUNCATION_MARKER[:share]
+
+    lower = path.lower()
+    outline = ""
+    if lower.endswith(".py"):
+        outline = _extract_python_outline(content)
+    elif lower.endswith(_TS_JS_SUFFIXES):
+        outline = _extract_ts_js_outline(content)
+
+    if outline and share > len(_OUTLINE_MARKER) + 80:
+        max_outline = min(len(outline), (share - len(_OUTLINE_MARKER)) * 2 // 3)
+        outline_part = outline[:max_outline].rstrip()
+        if len(outline_part) < len(outline):
+            outline_part = outline_part.rsplit("\n", 1)[0] or outline_part
+        head_budget = share - len(_OUTLINE_MARKER) - len(outline_part)
+        if head_budget >= 0:
+            head = content[:head_budget]
+            candidate = f"{head}{_OUTLINE_MARKER}{outline_part}"
+            if len(candidate) <= share:
+                return candidate
+
+    keep = share - len(_TRUNCATION_MARKER)
+    return f"{content[:keep]}{_TRUNCATION_MARKER}"
+
+
 def _cap_files_payload(files: dict[str, str], max_chars: int) -> dict[str, str]:
     if not files or max_chars <= 0:
         return files
     if sum(len(content) for content in files.values()) <= max_chars:
         return files
 
-    items = list(files.items())
-    capped: dict[str, str] = {}
+    # Allocate smallest files first so configs/entrypoints stay whole.
+    ordered_items = sorted(files.items(), key=lambda kv: (len(kv[1]), kv[0]))
+    allocated: dict[str, str] = {}
     remaining_budget = max_chars
 
-    for idx, (path, content) in enumerate(items):
-        remaining_count = len(items) - idx
+    for idx, (path, content) in enumerate(ordered_items):
+        remaining_count = len(ordered_items) - idx
         share = remaining_budget // remaining_count
         if len(content) <= share:
-            capped[path] = content
+            allocated[path] = content
             remaining_budget -= len(content)
             continue
 
-        if share <= len(_TRUNCATION_MARKER):
-            truncated = _TRUNCATION_MARKER[:share]
-        else:
-            keep = share - len(_TRUNCATION_MARKER)
-            truncated = f"{content[:keep]}{_TRUNCATION_MARKER}"
-        capped[path] = truncated
-        remaining_budget -= len(truncated)
+        summarized = _summarize_oversized_file(path, content, share)
+        allocated[path] = summarized
+        remaining_budget -= len(summarized)
 
-    return capped
+    return {path: allocated[path] for path in files}
+
+
+def _select_anchor_entries(entries_by_path: dict[str, object]) -> list[tuple[str, object]]:
+    selected: list[tuple[str, object]] = []
+    for target_name in _ANCHOR_BASENAME_PRIORITY:
+        for path in sorted(entries_by_path.keys()):
+            lower = path.replace("\\", "/").lstrip("/").lower()
+            if lower == target_name:
+                selected.append((path, entries_by_path[path]))
+                break
+        if len(selected) >= ANCHOR_FILES_MAX_COUNT:
+            break
+    return selected
+
+
+async def _call_with_supported_kwargs(fn: Callable[..., Awaitable[object]], *args, **kwargs):
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return await fn(*args, **kwargs)
+
+    params = sig.parameters
+    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+        return await fn(*args, **kwargs)
+
+    filtered = {k: v for k, v in kwargs.items() if k in params}
+    return await fn(*args, **filtered)
 
 
 async def _update_job_progress(
@@ -175,6 +297,10 @@ async def run_full_generation_job(
     pacing_threshold: int = 3,
     sleep_fn: Callable[[float], Awaitable[None]] | None = None,
     run_reindex: bool = True,
+    style_guidance: str = "",
+    existing_doc_outline: Sequence[str] | None = None,
+    doc_categories: Sequence[str] | None = None,
+    custom_instructions: str = "",
 ) -> None:
     usage = LLMUsage()
     usage_items: list[dict[str, object]] = []
@@ -210,10 +336,42 @@ async def run_full_generation_job(
 
         entries_by_path = {entry.path: entry for entry in pinned_tree.entries}
         repo_map = build_repo_map(pinned_tree.entries)
+
+        # Fetch a few small anchor files for Pass 1 planning and reuse them from blob_cache in Pass 2.
+        blob_cache: dict[str, str] = {}
+        anchor_files: dict[str, str] = {}
+        anchor_chars_used = 0
+        for anchor_path, anchor_entry in _select_anchor_entries(entries_by_path):
+            if anchor_chars_used >= ANCHOR_FILES_MAX_CHARS:
+                break
+            try:
+                anchor_text = await github_client.fetch_blob_text(
+                    repo_ref.owner, repo_ref.repo, anchor_entry.sha
+                )
+            except GitHubError as exc:
+                logger.warning("Skipping unreadable anchor %s in job %s: %s", anchor_path, job_id, exc)
+                continue
+            blob_cache[anchor_path] = anchor_text
+            remaining_anchor = ANCHOR_FILES_MAX_CHARS - anchor_chars_used
+            snippet = anchor_text[:remaining_anchor]
+            if len(snippet) < len(anchor_text):
+                snippet = f"{snippet}{_TRUNCATION_MARKER}"[:remaining_anchor]
+            anchor_files[anchor_path] = snippet
+            anchor_chars_used += len(snippet)
+
         await _update_job_progress(session_factory, job_id, progress_pct=25)
 
-        # Pass 1: Repo map -> Structured Output plan.
-        plan_result = await llm_provider.plan_docs(repo_map, max_docs=MAX_DOCS_PER_GEN)
+        # Pass 1: Repo map + anchor context -> Structured Output plan.
+        plan_result = await _call_with_supported_kwargs(
+            llm_provider.plan_docs,
+            repo_map,
+            max_docs=MAX_DOCS_PER_GEN,
+            anchor_files=anchor_files or None,
+            existing_doc_outline=existing_doc_outline,
+            doc_categories=doc_categories,
+            custom_instructions=custom_instructions,
+            style_guidance=style_guidance,
+        )
         usage = usage + plan_result.usage
         if plan_result.model_name:
             serving_model_name = plan_result.model_name
@@ -240,9 +398,9 @@ async def run_full_generation_job(
 
         # Pass 2: Fetch only whitelisted pinned files and generate sanitized Markdown per doc.
         generated_bundles: list[tuple[PlannedDoc, list]] = []
-        blob_cache: dict[str, str] = {}
         total_docs = len(planned_docs)
         attempted_any_doc = False
+        all_planned_labels = [f"{d.title} (slug: {d.slug})" for d in planned_docs]
 
         for idx, doc_plan in enumerate(planned_docs):
             remaining_tokens = max_token_cap - usage.total_tokens
@@ -288,11 +446,15 @@ async def run_full_generation_job(
 
             capped_files = _cap_files_payload(files_payload, max_chars_per_doc)
             max_out = max(256, min(4096, max_token_cap - usage.total_tokens))
+            sibling_docs = [label for i, label in enumerate(all_planned_labels) if i != idx]
             try:
-                gen_result = await llm_provider.generate_doc_markdown(
+                gen_result = await _call_with_supported_kwargs(
+                    llm_provider.generate_doc_markdown,
                     doc_plan,
                     capped_files,
                     max_output_tokens=max_out,
+                    sibling_docs=sibling_docs or None,
+                    style_guidance=style_guidance,
                 )
             except LLMTransientError as exc:
                 reason = _safe_error_message(exc)

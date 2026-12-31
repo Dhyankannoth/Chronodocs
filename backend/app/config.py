@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     llm_provider: str = "gemini"
     gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_plan_model: str = ""
     gemini_fallback_models: str = ""
     llm_timeout_seconds: float = 60.0
     llm_max_retries: int = 3

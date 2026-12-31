@@ -43,6 +43,7 @@ def _build_llm_provider(
     provider_name: str,
     api_key: str,
     model: str,
+    plan_model: str,
     fallback_models: tuple[str, ...],
     timeout_seconds: float,
     max_retries: int,
@@ -57,6 +58,7 @@ def _build_llm_provider(
         return GeminiLLMProvider(
             api_key=api_key,
             model=model,
+            plan_model=plan_model.strip() or None,
             fallback_models=fallback_models,
             timeout_seconds=timeout_seconds,
             max_retries=max_retries,
@@ -72,6 +74,7 @@ def get_llm_provider() -> LLMProvider:
         settings.llm_provider,
         settings.gemini_api_key,
         settings.gemini_model,
+        settings.gemini_plan_model,
         _parse_fallback_models(settings.gemini_fallback_models),
         settings.llm_timeout_seconds,
         settings.llm_max_retries,
