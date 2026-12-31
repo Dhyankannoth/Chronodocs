@@ -34,13 +34,21 @@ def get_repo_ownership_verifier():
     return verify_project_owner_repo
 
 
+def _parse_fallback_models(raw: str) -> tuple[str, ...]:
+    return tuple(item.strip() for item in raw.split(",") if item.strip())
+
+
 @lru_cache(maxsize=8)
 def _build_llm_provider(
     provider_name: str,
     api_key: str,
     model: str,
+    fallback_models: tuple[str, ...],
     timeout_seconds: float,
     max_retries: int,
+    backoff_base_seconds: float,
+    backoff_max_seconds: float,
+    cooldown_seconds: float,
 ) -> LLMProvider:
     normalized = provider_name.strip().lower()
     if normalized == "fake":
@@ -49,8 +57,12 @@ def _build_llm_provider(
         return GeminiLLMProvider(
             api_key=api_key,
             model=model,
+            fallback_models=fallback_models,
             timeout_seconds=timeout_seconds,
             max_retries=max_retries,
+            backoff_base_seconds=backoff_base_seconds,
+            backoff_max_seconds=backoff_max_seconds,
+            cooldown_seconds=cooldown_seconds,
         )
     raise ValueError(f"Unsupported LLM_PROVIDER: {provider_name!r}")
 
@@ -60,8 +72,12 @@ def get_llm_provider() -> LLMProvider:
         settings.llm_provider,
         settings.gemini_api_key,
         settings.gemini_model,
+        _parse_fallback_models(settings.gemini_fallback_models),
         settings.llm_timeout_seconds,
         settings.llm_max_retries,
+        settings.llm_backoff_base_seconds,
+        settings.llm_backoff_max_seconds,
+        settings.llm_cooldown_seconds,
     )
 
 

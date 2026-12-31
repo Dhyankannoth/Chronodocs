@@ -1,6 +1,7 @@
+import asyncio
 import logging
 import uuid
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -17,7 +18,7 @@ from app.generation.github import (
     build_repo_map,
     parse_github_repo_url,
 )
-from app.generation.llm import LLMError, LLMProvider, LLMUsage, PlannedDoc
+from app.generation.llm import LLMError, LLMProvider, LLMTransientError, LLMUsage, PlannedDoc
 from app.rag.embeddings import EmbeddingProvider
 from app.rag.indexing import reindex_project
 from app.usage.service import settle_job_tokens
@@ -26,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 MAX_DOCS_PER_GEN = 8
 MAX_FILES_PER_DOC = 8
+DEFAULT_MAX_CHARS_PER_DOC = 48_000
+_TRUNCATION_MARKER = "\n... [truncated]"
 
 
 def sanitize_doc_plan(
@@ -82,6 +85,35 @@ def sanitize_doc_plan(
     return cleaned
 
 
+def _cap_files_payload(files: dict[str, str], max_chars: int) -> dict[str, str]:
+    if not files or max_chars <= 0:
+        return files
+    if sum(len(content) for content in files.values()) <= max_chars:
+        return files
+
+    items = list(files.items())
+    capped: dict[str, str] = {}
+    remaining_budget = max_chars
+
+    for idx, (path, content) in enumerate(items):
+        remaining_count = len(items) - idx
+        share = remaining_budget // remaining_count
+        if len(content) <= share:
+            capped[path] = content
+            remaining_budget -= len(content)
+            continue
+
+        if share <= len(_TRUNCATION_MARKER):
+            truncated = _TRUNCATION_MARKER[:share]
+        else:
+            keep = share - len(_TRUNCATION_MARKER)
+            truncated = f"{content[:keep]}{_TRUNCATION_MARKER}"
+        capped[path] = truncated
+        remaining_budget -= len(truncated)
+
+    return capped
+
+
 async def _update_job_progress(
     session_factory: async_sessionmaker[AsyncSession],
     job_id: uuid.UUID,
@@ -104,6 +136,27 @@ def _safe_error_message(exc: Exception) -> str:
     return msg[:500]
 
 
+async def run_post_generation_reindex(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    job_id: uuid.UUID,
+    project_id: uuid.UUID,
+    embedding_provider: EmbeddingProvider,
+) -> None:
+    try:
+        async with session_factory() as db:
+            job = await db.get(GenerationJob, job_id)
+            if job is None or job.status != "completed":
+                return
+        await reindex_project(
+            session_factory,
+            project_id=project_id,
+            provider=embedding_provider,
+        )
+    except Exception:  # pragma: no cover - defensive indexing boundary
+        logger.exception("Post-generation reindex failed for project %s", project_id)
+
+
 async def run_full_generation_job(
     session_factory: async_sessionmaker[AsyncSession],
     *,
@@ -117,15 +170,23 @@ async def run_full_generation_job(
     llm_provider: LLMProvider,
     embedding_provider: EmbeddingProvider,
     max_token_cap: int = 25000,
+    max_chars_per_doc: int = DEFAULT_MAX_CHARS_PER_DOC,
+    inter_doc_delay_seconds: float = 0.0,
+    pacing_threshold: int = 3,
+    sleep_fn: Callable[[float], Awaitable[None]] | None = None,
+    run_reindex: bool = True,
 ) -> None:
     usage = LLMUsage()
     usage_items: list[dict[str, object]] = []
+    skipped_docs: list[dict[str, str]] = []
     commit_sha: str | None = None
     generated_doc_count = 0
     files_read_count = 0
     final_status = "failed"
     error_message: str | None = None
     final_progress = 0
+    sleep = sleep_fn or asyncio.sleep
+    serving_model_name = llm_provider.model_name
 
     try:
         await _update_job_progress(session_factory, job_id, status="running", progress_pct=5)
@@ -154,6 +215,8 @@ async def run_full_generation_job(
         # Pass 1: Repo map -> Structured Output plan.
         plan_result = await llm_provider.plan_docs(repo_map, max_docs=MAX_DOCS_PER_GEN)
         usage = usage + plan_result.usage
+        if plan_result.model_name:
+            serving_model_name = plan_result.model_name
         if plan_result.usage.total_tokens > 0:
             usage_items.append(
                 {
@@ -161,6 +224,7 @@ async def run_full_generation_job(
                     "kind": "plan",
                     "tokens": plan_result.usage.total_tokens,
                     "files": [],
+                    "model_name": plan_result.model_name or llm_provider.model_name,
                 }
             )
         planned_docs = sanitize_doc_plan(
@@ -178,6 +242,7 @@ async def run_full_generation_job(
         generated_bundles: list[tuple[PlannedDoc, list]] = []
         blob_cache: dict[str, str] = {}
         total_docs = len(planned_docs)
+        attempted_any_doc = False
 
         for idx, doc_plan in enumerate(planned_docs):
             remaining_tokens = max_token_cap - usage.total_tokens
@@ -213,13 +278,44 @@ async def run_full_generation_job(
             if not files_payload:
                 continue
 
+            if (
+                attempted_any_doc
+                and total_docs > pacing_threshold
+                and inter_doc_delay_seconds > 0
+            ):
+                await sleep(inter_doc_delay_seconds)
+            attempted_any_doc = True
+
+            capped_files = _cap_files_payload(files_payload, max_chars_per_doc)
             max_out = max(256, min(4096, max_token_cap - usage.total_tokens))
-            gen_result = await llm_provider.generate_doc_markdown(
-                doc_plan,
-                files_payload,
-                max_output_tokens=max_out,
-            )
+            try:
+                gen_result = await llm_provider.generate_doc_markdown(
+                    doc_plan,
+                    capped_files,
+                    max_output_tokens=max_out,
+                )
+            except LLMTransientError as exc:
+                reason = _safe_error_message(exc)
+                logger.warning(
+                    "Skipping doc %s in job %s after transient LLM error: %s",
+                    doc_plan.slug,
+                    job_id,
+                    reason,
+                )
+                skipped_docs.append(
+                    {
+                        "slug": doc_plan.slug,
+                        "title": doc_plan.title,
+                        "reason": reason,
+                    }
+                )
+                pct = 40 + int(((idx + 1) / total_docs) * 45)
+                await _update_job_progress(session_factory, job_id, progress_pct=pct)
+                continue
+
             usage = usage + gen_result.usage
+            doc_model = gen_result.model_name or llm_provider.model_name
+            serving_model_name = doc_model
             if gen_result.usage.total_tokens > 0:
                 usage_items.append(
                     {
@@ -227,6 +323,7 @@ async def run_full_generation_job(
                         "kind": "document",
                         "tokens": gen_result.usage.total_tokens,
                         "files": list(files_payload.keys()),
+                        "model_name": doc_model,
                     }
                 )
 
@@ -236,10 +333,14 @@ async def run_full_generation_job(
             generated_bundles.append((doc_plan, parsed_sections))
             generated_doc_count = len(generated_bundles)
             files_read_count = len(blob_cache)
-            pct = 40 + int(((idx + 1) / total_docs) * 40)
+            pct = 40 + int(((idx + 1) / total_docs) * 45)
             await _update_job_progress(session_factory, job_id, progress_pct=pct)
 
         if not generated_bundles:
+            if skipped_docs:
+                raise LLMError(
+                    f"All documentation pages failed to generate: {skipped_docs[-1]['reason']}"
+                )
             raise LLMError("No documentation pages could be generated from the repository")
 
         # Persist documents, sections, revisions, and commit SHA in one short transaction.
@@ -284,18 +385,6 @@ async def run_full_generation_job(
             )
             await db.commit()
 
-        await _update_job_progress(session_factory, job_id, progress_pct=90)
-
-        # Index newly generated sections for Part 1 hybrid search (gracefully ignores embedding outages).
-        try:
-            await reindex_project(
-                session_factory,
-                project_id=project_id,
-                provider=embedding_provider,
-            )
-        except Exception:  # pragma: no cover - defensive indexing boundary
-            logger.exception("Post-generation reindex failed for project %s", project_id)
-
         final_status = "completed"
         final_progress = 100
     except (GitHubError, LLMError, ValueError) as exc:
@@ -310,15 +399,23 @@ async def run_full_generation_job(
         try:
             doc_word = "doc" if generated_doc_count == 1 else "docs"
             file_word = "file" if files_read_count == 1 else "files"
+            summary = (
+                f"Generated {generated_doc_count} {doc_word} from {files_read_count} {file_word}"
+                if generated_doc_count > 0
+                else "Full repository generation attempt"
+            )
+            if generated_doc_count > 0 and skipped_docs:
+                skip_word = "doc" if len(skipped_docs) == 1 else "docs"
+                summary += f" ({len(skipped_docs)} {skip_word} skipped)"
+
             usage_details: dict[str, object] = {
-                "summary": (
-                    f"Generated {generated_doc_count} {doc_word} from {files_read_count} {file_word}"
-                    if generated_doc_count > 0
-                    else "Full repository generation attempt"
-                ),
+                "summary": summary,
                 "commit_sha": commit_sha,
                 "items": usage_items,
             }
+            if skipped_docs:
+                usage_details["skipped_docs"] = skipped_docs
+
             async with session_factory() as db:
                 await settle_job_tokens(
                     db,
@@ -326,7 +423,7 @@ async def run_full_generation_job(
                     actual_prompt_tokens=usage.prompt_tokens,
                     actual_completion_tokens=usage.completion_tokens,
                     actual_total_tokens=usage.total_tokens,
-                    model_name=llm_provider.model_name,
+                    model_name=serving_model_name,
                     action="full_gen",
                     final_status=final_status,
                     error_message=error_message,
@@ -336,3 +433,12 @@ async def run_full_generation_job(
                 await db.commit()
         except Exception:  # pragma: no cover - defensive settlement boundary
             logger.exception("Failed to settle tokens for generation job %s", job_id)
+
+    # Index newly generated sections AFTER GenerationJob has settled to completed/100%.
+    if run_reindex and final_status == "completed":
+        await run_post_generation_reindex(
+            session_factory,
+            job_id=job_id,
+            project_id=project_id,
+            embedding_provider=embedding_provider,
+        )

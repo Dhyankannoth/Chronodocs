@@ -1,5 +1,7 @@
 import asyncio
+import gc
 import uuid
+import warnings
 
 import httpx
 from cryptography.fernet import Fernet
@@ -499,6 +501,80 @@ async def test_regenerate_section_creates_pending_update_without_overwriting_liv
                 )
             ).scalar_one()
             assert upd_count == 1
+    finally:
+        app.dependency_overrides.clear()
+        await _cleanup(SessionFactory, user_ids)
+        await engine.dispose()
+
+
+async def test_generate_route_decouples_reindex_after_job_completion_without_pending_task_warnings():
+    engine = create_async_engine(settings.database_url, pool_size=5, max_overflow=5)
+    SessionFactory = async_sessionmaker(engine, expire_on_commit=False)
+    cipher = TokenCipher(Fernet.generate_key().decode("ascii"))
+    user_ids: list[uuid.UUID] = []
+
+    class _ProbingEmbeddingProvider(FakeEmbeddingProvider):
+        def __init__(self, sf, target_project_id: uuid.UUID) -> None:
+            super().__init__(model_name="gemini-embedding-001")
+            self._sf = sf
+            self._target_project_id = target_project_id
+            self.job_snapshots: list[tuple[str, int, bool]] = []
+
+        async def embed_documents(self, texts: list[str]) -> list[list[float]]:
+            async with self._sf() as db:
+                job = (
+                    await db.execute(
+                        select(GenerationJob)
+                        .where(GenerationJob.project_id == self._target_project_id)
+                        .order_by(GenerationJob.created_at.desc())
+                    )
+                ).scalar_one()
+                self.job_snapshots.append((job.status, job.progress_pct, job.settled_at is not None))
+            return await super().embed_documents(texts)
+
+    async def override_db():
+        async with SessionFactory() as s:
+            yield s
+
+    proj_id, _oid, _eid, user_ids, tokens = await _seed_project(
+        SessionFactory, cipher, tag=uuid.uuid4().hex[:8]
+    )
+    probing_emb = _ProbingEmbeddingProvider(SessionFactory, proj_id)
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_token_cipher] = lambda: cipher
+    app.dependency_overrides[get_github_client_factory] = lambda: (lambda _t: _MockGitHubClient())
+    app.dependency_overrides[get_llm_provider] = lambda: FakeLLMProvider()
+    app.dependency_overrides[get_embedding_provider] = lambda: probing_emb
+    app.dependency_overrides[get_generation_session_factory] = lambda: SessionFactory
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            async with _make_client(tokens["owner"]) as o:
+                gen = await o.post(f"/projects/{proj_id}/generate")
+                assert gen.status_code == 202
+                job_id = gen.json()["job_id"]
+
+            pending_tasks = [
+                t
+                for t in asyncio.all_tasks()
+                if t is not asyncio.current_task() and not t.done()
+            ]
+            assert pending_tasks == []
+            gc.collect()
+
+        assert len(probing_emb.job_snapshots) >= 1
+        assert probing_emb.job_snapshots[0] == ("completed", 100, True)
+
+        async with _make_client(tokens["viewer"]) as v:
+            detail = await v.get(f"/projects/{proj_id}/jobs/{job_id}")
+            assert detail.status_code == 200
+            assert detail.json()["status"] == "completed"
+            assert detail.json()["progress_pct"] == 100
+
+        assert not any(
+            "Task was destroyed but it is pending" in str(w.message) for w in caught
+        )
     finally:
         app.dependency_overrides.clear()
         await _cleanup(SessionFactory, user_ids)

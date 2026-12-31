@@ -19,7 +19,11 @@ def _build_embedding_provider(
     dimensions: int,
     timeout_seconds: float,
     max_retries: int,
+    backoff_base_seconds: float,
+    backoff_max_seconds: float,
     max_batch_size: int,
+    max_batch_tokens: int,
+    batch_delay_seconds: float,
     max_concurrency: int,
 ) -> EmbeddingProvider:
     normalized = provider_name.strip().lower()
@@ -32,7 +36,11 @@ def _build_embedding_provider(
             dimensions=dimensions,
             timeout_seconds=timeout_seconds,
             max_retries=max_retries,
+            backoff_base_seconds=backoff_base_seconds,
+            backoff_max_seconds=backoff_max_seconds,
             max_batch_size=max_batch_size,
+            max_batch_tokens=max_batch_tokens,
+            batch_delay_seconds=batch_delay_seconds,
             max_concurrency=max_concurrency,
         )
     raise ValueError(f"Unsupported EMBEDDING_PROVIDER: {provider_name!r}")
@@ -46,7 +54,11 @@ def get_embedding_provider() -> EmbeddingProvider:
         settings.embedding_dimensions,
         settings.embedding_timeout_seconds,
         settings.embedding_max_retries,
+        settings.embedding_backoff_base_seconds,
+        settings.embedding_backoff_max_seconds,
         settings.embedding_max_batch_size,
+        settings.embedding_max_batch_tokens,
+        settings.embedding_batch_delay_seconds,
         settings.embedding_max_concurrency,
     )
 

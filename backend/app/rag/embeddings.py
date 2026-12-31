@@ -1,8 +1,9 @@
 import asyncio
 import hashlib
 import math
+import random
 import re
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
@@ -83,6 +84,34 @@ def _parse_retry_after(header_value: str | None) -> float | None:
     return min(60.0, max(0.0, seconds))
 
 
+def _extract_error_message(response: httpx.Response, api_key: str) -> str:
+    message = ""
+    try:
+        data = response.json()
+    except ValueError:
+        data = None
+
+    if isinstance(data, dict):
+        err = data.get("error")
+        if isinstance(err, dict):
+            raw_msg = err.get("message")
+            if isinstance(raw_msg, str) and raw_msg.strip():
+                message = raw_msg.strip()
+        elif isinstance(err, str) and err.strip():
+            message = err.strip()
+
+    if not message:
+        message = (response.text or "").strip()
+
+    if api_key:
+        message = message.replace(api_key, "[REDACTED]")
+    return message[:300]
+
+
+def _estimate_tokens(text: str) -> int:
+    return max(1, math.ceil(len(text) / 4))
+
+
 class GeminiEmbeddingProvider:
     def __init__(
         self,
@@ -92,8 +121,14 @@ class GeminiEmbeddingProvider:
         dimensions: int = 1024,
         timeout_seconds: float = 15.0,
         max_retries: int = 2,
+        backoff_base_seconds: float = 2.0,
+        backoff_max_seconds: float = 30.0,
         max_batch_size: int = 32,
+        max_batch_tokens: int = 8000,
+        batch_delay_seconds: float = 0.0,
         max_concurrency: int = 2,
+        sleep_fn: Callable[[float], Awaitable[None]] | None = None,
+        jitter_fn: Callable[[float, float], float] | None = None,
         base_url: str = "https://generativelanguage.googleapis.com/v1beta",
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
@@ -103,23 +138,70 @@ class GeminiEmbeddingProvider:
             raise ValueError("dimensions must be positive")
         if max_batch_size <= 0:
             raise ValueError("max_batch_size must be positive")
+        if max_batch_tokens <= 0:
+            raise ValueError("max_batch_tokens must be positive")
+        if batch_delay_seconds < 0:
+            raise ValueError("batch_delay_seconds cannot be negative")
         if max_concurrency <= 0:
             raise ValueError("max_concurrency must be positive")
         if max_retries < 0:
             raise ValueError("max_retries cannot be negative")
+        if backoff_base_seconds <= 0:
+            raise ValueError("backoff_base_seconds must be positive")
+        if backoff_max_seconds < backoff_base_seconds:
+            raise ValueError("backoff_max_seconds must be >= backoff_base_seconds")
 
         self._api_key = api_key
         self.model_name = model
         self.dimensions = dimensions
         self._timeout = httpx.Timeout(timeout_seconds)
         self._max_retries = max_retries
+        self._backoff_base_seconds = backoff_base_seconds
+        self._backoff_max_seconds = backoff_max_seconds
         self._max_batch_size = max_batch_size
+        self._max_batch_tokens = max_batch_tokens
+        self._batch_delay_seconds = batch_delay_seconds
+        self._sleep = sleep_fn or asyncio.sleep
+        self._jitter = jitter_fn
         self._semaphore = asyncio.Semaphore(max_concurrency)
         self._base_url = base_url.rstrip("/")
         self._transport = transport
 
     def _model_resource(self) -> str:
         return self.model_name if self.model_name.startswith("models/") else f"models/{self.model_name}"
+
+    def _compute_backoff(self, attempt: int, retry_after: float | None = None) -> float:
+        if retry_after is not None:
+            return retry_after
+        ceiling = min(
+            self._backoff_max_seconds,
+            self._backoff_base_seconds * (2**attempt),
+        )
+        if self._jitter is not None:
+            return self._jitter(0.0, ceiling)
+        # Equal jitter stays bounded in [ceiling/2, ceiling] so retries always grow steadily.
+        return random.uniform(ceiling * 0.5, ceiling)
+
+    def _pack_batches(self, texts: list[str]) -> list[list[str]]:
+        batches: list[list[str]] = []
+        current: list[str] = []
+        current_tokens = 0
+
+        for text in texts:
+            est = _estimate_tokens(text)
+            if current and (
+                len(current) >= self._max_batch_size
+                or current_tokens + est > self._max_batch_tokens
+            ):
+                batches.append(current)
+                current = []
+                current_tokens = 0
+            current.append(text)
+            current_tokens += est
+
+        if current:
+            batches.append(current)
+        return batches
 
     async def _post_json(
         self,
@@ -139,9 +221,9 @@ class GeminiEmbeddingProvider:
                 last_exc = exc
                 if attempt >= self._max_retries:
                     raise EmbeddingTransientError(
-                        f"Gemini embedding request failed after {attempt + 1} attempts: {exc}"
+                        f"Gemini embedding request failed after {attempt + 1} attempts: {exc.__class__.__name__}"
                     ) from exc
-                await asyncio.sleep(min(2.0, 0.05 * (2**attempt)))
+                await self._sleep(self._compute_backoff(attempt))
                 continue
 
             status_code = response.status_code
@@ -158,18 +240,20 @@ class GeminiEmbeddingProvider:
                     )
                 return data
 
+            detail = _extract_error_message(response, self._api_key)
             if status_code in _RETRYABLE_STATUS_CODES or 500 <= status_code < 600:
                 if attempt >= self._max_retries:
+                    suffix = f" ({detail})" if detail else ""
                     raise EmbeddingTransientError(
-                        f"Gemini embedding API returned HTTP {status_code} after {attempt + 1} attempts"
+                        f"Gemini embedding API returned HTTP {status_code} after {attempt + 1} attempts{suffix}"
                     )
                 retry_after = _parse_retry_after(response.headers.get("Retry-After"))
-                delay = retry_after if retry_after is not None else min(2.0, 0.05 * (2**attempt))
-                await asyncio.sleep(delay)
+                await self._sleep(self._compute_backoff(attempt, retry_after))
                 continue
 
+            suffix = f": {detail}" if detail else ""
             raise EmbeddingError(
-                f"Gemini embedding API returned non-retryable HTTP {status_code}"
+                f"Gemini embedding API returned non-retryable HTTP {status_code}{suffix}"
             )
 
         raise EmbeddingTransientError(f"Gemini embedding request failed: {last_exc}")
@@ -212,14 +296,20 @@ class GeminiEmbeddingProvider:
         if not texts:
             return []
 
-        batches = [
-            texts[i : i + self._max_batch_size]
-            for i in range(0, len(texts), self._max_batch_size)
-        ]
+        batches = self._pack_batches(texts)
         async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
-            batch_results = await asyncio.gather(
-                *(self._embed_batch(client, batch) for batch in batches)
-            )
+            if self._batch_delay_seconds > 0 and len(batches) > 1:
+                batch_results: list[list[list[float]]] = []
+                for idx, batch in enumerate(batches):
+                    if idx > 0:
+                        await self._sleep(self._batch_delay_seconds)
+                    batch_results.append(await self._embed_batch(client, batch))
+            else:
+                batch_results = list(
+                    await asyncio.gather(
+                        *(self._embed_batch(client, batch) for batch in batches)
+                    )
+                )
         return [vec for group in batch_results for vec in group]
 
     async def embed_query(self, query: str) -> list[float]:

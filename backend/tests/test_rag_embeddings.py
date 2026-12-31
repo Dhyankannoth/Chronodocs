@@ -223,3 +223,148 @@ async def test_fake_embedding_provider_is_deterministic_unit_norm_and_preserves_
     assert abs(_norm(a1) - 1.0) < 1e-6
     assert _cosine(a1, b[0]) > _cosine(a1, c[0])
 
+
+async def test_gemini_embed_documents_splits_batches_by_max_batch_tokens():
+    seen_batches: list[list[str]] = []
+    recorded_sleeps: list[float] = []
+
+    async def fake_sleep(delay: float) -> None:
+        recorded_sleeps.append(delay)
+
+    def _vec_for_index(idx: int) -> list[float]:
+        vec = [0.0] * 1024
+        vec[idx] = 1.0
+        return vec
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        batch_texts = [item["content"]["parts"][0]["text"] for item in body["requests"]]
+        seen_batches.append(batch_texts)
+        embeddings = []
+        for text in batch_texts:
+            idx = int(text.split(" ", 1)[0].split("-", 1)[1])
+            embeddings.append({"values": _vec_for_index(idx)})
+        return httpx.Response(200, json={"embeddings": embeddings})
+
+    provider = GeminiEmbeddingProvider(
+        api_key="test-key",
+        max_batch_size=32,
+        max_batch_tokens=4000,
+        sleep_fn=fake_sleep,
+        transport=httpx.MockTransport(handler),
+    )
+
+    texts = [f"doc-{i} " + ("alpha " * 1000) for i in range(8)]
+    vectors = await provider.embed_documents(texts)
+
+    assert len(vectors) == 8
+    assert len(seen_batches) >= 4
+    for batch in seen_batches:
+        assert sum(len(t) for t in batch) / 4 <= 4000
+    for idx, vec in enumerate(vectors):
+        assert len(vec) == 1024
+        assert abs(_norm(vec) - 1.0) < 1e-6
+        assert abs(vec[idx] - 1.0) < 1e-6
+
+
+async def test_gemini_embed_documents_paces_between_batches_using_sleep_fn():
+    recorded_sleeps: list[float] = []
+    events: list[str] = []
+
+    async def fake_sleep(delay: float) -> None:
+        recorded_sleeps.append(delay)
+        events.append(f"sleep:{delay}")
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        events.append("batch")
+        embeddings = [{"values": _raw_vec(1.0)} for _ in body["requests"]]
+        return httpx.Response(200, json={"embeddings": embeddings})
+
+    provider = GeminiEmbeddingProvider(
+        api_key="test-key",
+        max_batch_size=2,
+        batch_delay_seconds=1.25,
+        sleep_fn=fake_sleep,
+        transport=httpx.MockTransport(handler),
+    )
+
+    vectors = await provider.embed_documents([f"short {i}" for i in range(6)])
+    assert len(vectors) == 6
+    assert recorded_sleeps == [1.25, 1.25]
+    assert events == ["batch", "sleep:1.25", "batch", "sleep:1.25", "batch"]
+
+    recorded_sleeps.clear()
+    single_batch = await provider.embed_documents(["only one", "two"])
+    assert len(single_batch) == 2
+    assert recorded_sleeps == []
+
+
+async def test_gemini_embeddings_retries_429_and_503_with_exponential_backoff_and_retry_after():
+    attempts = 0
+    backoff_sleeps: list[float] = []
+
+    async def fake_backoff_sleep(delay: float) -> None:
+        backoff_sleeps.append(delay)
+
+    async def backoff_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(503, json={"error": {"code": 503, "message": "busy"}})
+        if attempts == 2:
+            return httpx.Response(429, json={"error": {"code": 429, "message": "rate limit"}})
+        if attempts == 3:
+            return httpx.Response(503, json={"error": {"code": 503, "message": "still busy"}})
+        return httpx.Response(200, json={"embedding": {"values": _raw_vec(1.5)}})
+
+    provider = GeminiEmbeddingProvider(
+        api_key="test-key",
+        max_retries=3,
+        sleep_fn=fake_backoff_sleep,
+        transport=httpx.MockTransport(backoff_handler),
+    )
+
+    vec = await provider.embed_query("backoff check")
+    assert attempts == 4
+    assert abs(_norm(vec) - 1.0) < 1e-6
+    assert len(backoff_sleeps) == 3
+    assert backoff_sleeps[0] >= 1.0
+    assert backoff_sleeps[1] >= backoff_sleeps[0]
+    assert max(backoff_sleeps) >= 2.0
+
+    ra_attempts = 0
+    ra_sleeps: list[float] = []
+
+    async def fake_ra_sleep(delay: float) -> None:
+        ra_sleeps.append(delay)
+
+    async def retry_after_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal ra_attempts
+        ra_attempts += 1
+        if ra_attempts == 1:
+            return httpx.Response(
+                429,
+                headers={"Retry-After": "7"},
+                json={"error": {"code": 429, "message": "wait 7"}},
+            )
+        if ra_attempts == 2:
+            return httpx.Response(
+                429,
+                headers={"Retry-After": "120"},
+                json={"error": {"code": 429, "message": "wait 120"}},
+            )
+        return httpx.Response(200, json={"embedding": {"values": _raw_vec(2.0)}})
+
+    ra_provider = GeminiEmbeddingProvider(
+        api_key="test-key",
+        max_retries=2,
+        sleep_fn=fake_ra_sleep,
+        transport=httpx.MockTransport(retry_after_handler),
+    )
+
+    ra_vec = await ra_provider.embed_query("retry-after check")
+    assert ra_attempts == 3
+    assert abs(_norm(ra_vec) - 1.0) < 1e-6
+    assert ra_sleeps == [7.0, 60.0]
+

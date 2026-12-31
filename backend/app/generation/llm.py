@@ -1,5 +1,8 @@
 import asyncio
 import json
+import random
+import time
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -98,12 +101,14 @@ class _DocPlanPayload(BaseModel):
 class DocPlanResult:
     docs: list[PlannedDoc]
     usage: LLMUsage
+    model_name: str = ""
 
 
 @dataclass(slots=True)
 class GeneratedMarkdownResult:
     content: str
     usage: LLMUsage
+    model_name: str = ""
 
 
 class LLMProvider(Protocol):
@@ -167,6 +172,30 @@ def _parse_retry_after(header_value: str | None) -> float | None:
     return min(60.0, max(0.0, seconds))
 
 
+def _extract_error_message(response: httpx.Response, api_key: str) -> str:
+    message = ""
+    try:
+        data = response.json()
+    except ValueError:
+        data = None
+
+    if isinstance(data, dict):
+        err = data.get("error")
+        if isinstance(err, dict):
+            raw_msg = err.get("message")
+            if isinstance(raw_msg, str) and raw_msg.strip():
+                message = raw_msg.strip()
+        elif isinstance(err, str) and err.strip():
+            message = err.strip()
+
+    if not message:
+        message = (response.text or "").strip()
+
+    if api_key:
+        message = message.replace(api_key, "[REDACTED]")
+    return message[:300]
+
+
 def _extract_usage(data: dict[str, Any]) -> LLMUsage:
     meta = data.get("usageMetadata")
     if not isinstance(meta, dict):
@@ -212,8 +241,15 @@ class GeminiLLMProvider:
         *,
         api_key: str,
         model: str = "gemini-3.5-flash-lite",
+        fallback_models: Sequence[str] = (),
         timeout_seconds: float = 60.0,
         max_retries: int = 2,
+        backoff_base_seconds: float = 2.0,
+        backoff_max_seconds: float = 30.0,
+        cooldown_seconds: float = 120.0,
+        sleep_fn: Callable[[float], Awaitable[None]] | None = None,
+        jitter_fn: Callable[[float, float], float] | None = None,
+        clock_fn: Callable[[], float] | None = None,
         base_url: str = "https://generativelanguage.googleapis.com/v1beta",
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
@@ -221,58 +257,134 @@ class GeminiLLMProvider:
             raise LLMError("GEMINI_API_KEY is required for GeminiLLMProvider")
         if max_retries < 0:
             raise ValueError("max_retries cannot be negative")
+        if backoff_base_seconds <= 0:
+            raise ValueError("backoff_base_seconds must be positive")
+        if backoff_max_seconds < backoff_base_seconds:
+            raise ValueError("backoff_max_seconds must be >= backoff_base_seconds")
+        if cooldown_seconds < 0:
+            raise ValueError("cooldown_seconds cannot be negative")
 
         self._api_key = api_key
-        self.model_name = model
+        self.model_name = model.strip()
+        seen_models = {self.model_name}
+        deduped_fallbacks: list[str] = []
+        for fb in fallback_models:
+            cleaned = fb.strip()
+            if cleaned and cleaned not in seen_models:
+                seen_models.add(cleaned)
+                deduped_fallbacks.append(cleaned)
+        self._fallback_models = tuple(deduped_fallbacks)
         self._timeout = httpx.Timeout(timeout_seconds)
         self._max_retries = max_retries
+        self._backoff_base_seconds = backoff_base_seconds
+        self._backoff_max_seconds = backoff_max_seconds
+        self._cooldown_seconds = cooldown_seconds
+        self._sleep = sleep_fn or asyncio.sleep
+        self._jitter = jitter_fn or random.uniform
+        self._clock = clock_fn or time.monotonic
+        self._cooldown_until: dict[str, float] = {}
         self._base_url = base_url.rstrip("/")
         self._transport = transport
 
-    def _model_resource(self) -> str:
-        return self.model_name if self.model_name.startswith("models/") else f"models/{self.model_name}"
+    def _model_resource(self, model_name: str) -> str:
+        return model_name if model_name.startswith("models/") else f"models/{model_name}"
 
-    async def _generate_content(self, payload: dict[str, Any]) -> dict[str, Any]:
-        url = f"{self._base_url}/{self._model_resource()}:generateContent"
+    def _active_candidates(self) -> list[str]:
+        all_candidates = [self.model_name, *self._fallback_models]
+        now = self._clock()
+        healthy = [m for m in all_candidates if self._cooldown_until.get(m, 0.0) <= now]
+        return healthy if healthy else all_candidates
+
+    def _compute_backoff(self, attempt: int, retry_after: float | None = None) -> float:
+        if retry_after is not None:
+            return retry_after
+        ceiling = min(
+            self._backoff_max_seconds,
+            self._backoff_base_seconds * (2**attempt),
+        )
+        return self._jitter(0.0, ceiling)
+
+    async def _generate_content(self, payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
         headers = {"x-goog-api-key": self._api_key}
-        last_exc: Exception | None = None
+        candidates = self._active_candidates()
+        last_error_message = "Gemini request failed"
 
         async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
-            for attempt in range(self._max_retries + 1):
-                try:
-                    response = await client.post(url, headers=headers, json=payload)
-                except (httpx.TimeoutException, httpx.TransportError) as exc:
-                    last_exc = exc
-                    if attempt >= self._max_retries:
-                        raise LLMTransientError(
-                            f"Gemini request failed after {attempt + 1} attempts: {exc.__class__.__name__}"
-                        ) from exc
-                    await asyncio.sleep(min(2.0, 0.05 * (2**attempt)))
-                    continue
-
-                status_code = response.status_code
-                if status_code == 200:
+            for idx, candidate_model in enumerate(candidates):
+                url = f"{self._base_url}/{self._model_resource(candidate_model)}:generateContent"
+                for attempt in range(self._max_retries + 1):
                     try:
-                        data = response.json()
-                    except ValueError as exc:
-                        raise LLMOutputValidationError("Gemini response was not valid JSON") from exc
-                    if not isinstance(data, dict):
-                        raise LLMOutputValidationError("Gemini response root must be a JSON object")
-                    return data
-
-                if status_code in _RETRYABLE_STATUS_CODES or 500 <= status_code < 600:
-                    if attempt >= self._max_retries:
-                        raise LLMTransientError(
-                            f"Gemini API returned HTTP {status_code} after {attempt + 1} attempts"
+                        response = await client.post(url, headers=headers, json=payload)
+                    except (httpx.TimeoutException, httpx.TransportError) as exc:
+                        if attempt < self._max_retries:
+                            await self._sleep(self._compute_backoff(attempt))
+                            continue
+                        self._cooldown_until[candidate_model] = (
+                            self._clock() + self._cooldown_seconds
                         )
-                    retry_after = _parse_retry_after(response.headers.get("Retry-After"))
-                    delay = retry_after if retry_after is not None else min(2.0, 0.05 * (2**attempt))
-                    await asyncio.sleep(delay)
-                    continue
+                        last_error_message = (
+                            f"Gemini request failed for {candidate_model} "
+                            f"after {attempt + 1} attempts: {exc.__class__.__name__}"
+                        )
+                        break
 
-                raise LLMError(f"Gemini API returned non-retryable HTTP {status_code}")
+                    status_code = response.status_code
+                    if status_code == 200:
+                        self._cooldown_until.pop(candidate_model, None)
+                        try:
+                            data = response.json()
+                        except ValueError as exc:
+                            raise LLMOutputValidationError(
+                                "Gemini response was not valid JSON"
+                            ) from exc
+                        if not isinstance(data, dict):
+                            raise LLMOutputValidationError(
+                                "Gemini response root must be a JSON object"
+                            )
+                        return data, candidate_model
 
-        raise LLMTransientError(f"Gemini request failed: {last_exc}")
+                    detail = _extract_error_message(response, self._api_key)
+                    if status_code in {401, 403}:
+                        suffix = f": {detail}" if detail else ""
+                        raise LLMError(
+                            f"Gemini API returned non-retryable HTTP {status_code}{suffix}"
+                        )
+
+                    if status_code == 404:
+                        if idx < len(candidates) - 1:
+                            self._cooldown_until[candidate_model] = (
+                                self._clock() + self._cooldown_seconds
+                            )
+                            last_error_message = (
+                                f"Gemini model {candidate_model} returned HTTP 404: {detail}"
+                            )
+                            break
+                        suffix = f": {detail}" if detail else ""
+                        raise LLMError(
+                            f"Gemini API returned non-retryable HTTP 404{suffix}"
+                        )
+
+                    if status_code in _RETRYABLE_STATUS_CODES or 500 <= status_code < 600:
+                        if attempt < self._max_retries:
+                            retry_after = _parse_retry_after(response.headers.get("Retry-After"))
+                            await self._sleep(self._compute_backoff(attempt, retry_after))
+                            continue
+                        self._cooldown_until[candidate_model] = (
+                            self._clock() + self._cooldown_seconds
+                        )
+                        suffix = f" ({detail})" if detail else ""
+                        last_error_message = (
+                            f"Gemini API returned HTTP {status_code} for {candidate_model} "
+                            f"after {attempt + 1} attempts{suffix}"
+                        )
+                        break
+
+                    suffix = f": {detail}" if detail else ""
+                    raise LLMError(
+                        f"Gemini API returned non-retryable HTTP {status_code}{suffix}"
+                    )
+
+        raise LLMTransientError(last_error_message)
 
     async def plan_docs(self, repo_map: str, max_docs: int = 8) -> DocPlanResult:
         prompt = (
@@ -291,7 +403,7 @@ class GeminiLLMProvider:
                 "maxOutputTokens": 2048,
             },
         }
-        data = await self._generate_content(payload)
+        data, serving_model = await self._generate_content(payload)
         usage = _extract_usage(data)
         raw_text = _extract_candidate_text(data)
         try:
@@ -301,7 +413,7 @@ class GeminiLLMProvider:
             raise LLMOutputValidationError(
                 f"Gemini doc plan failed JSON/schema validation: {exc}"
             ) from exc
-        return DocPlanResult(docs=validated.docs[:max_docs], usage=usage)
+        return DocPlanResult(docs=validated.docs[:max_docs], usage=usage, model_name=serving_model)
 
     async def generate_doc_markdown(
         self,
@@ -324,10 +436,10 @@ class GeminiLLMProvider:
                 "maxOutputTokens": max_output_tokens,
             },
         }
-        data = await self._generate_content(payload)
+        data, serving_model = await self._generate_content(payload)
         usage = _extract_usage(data)
         content = _extract_candidate_text(data)
-        return GeneratedMarkdownResult(content=content, usage=usage)
+        return GeneratedMarkdownResult(content=content, usage=usage, model_name=serving_model)
 
     async def regenerate_section_markdown(
         self,
@@ -355,10 +467,10 @@ class GeminiLLMProvider:
                 "maxOutputTokens": max_output_tokens,
             },
         }
-        data = await self._generate_content(payload)
+        data, serving_model = await self._generate_content(payload)
         usage = _extract_usage(data)
         content = _extract_candidate_text(data)
-        return GeneratedMarkdownResult(content=content, usage=usage)
+        return GeneratedMarkdownResult(content=content, usage=usage, model_name=serving_model)
 
 
 class FakeLLMProvider:
@@ -398,7 +510,7 @@ class FakeLLMProvider:
             thinking_tokens=0,
             total_tokens=180,
         )
-        return DocPlanResult(docs=docs[:max_docs], usage=usage)
+        return DocPlanResult(docs=docs[:max_docs], usage=usage, model_name=self.model_name)
 
     async def generate_doc_markdown(
         self,
@@ -420,7 +532,7 @@ class FakeLLMProvider:
             thinking_tokens=0,
             total_tokens=300,
         )
-        return GeneratedMarkdownResult(content=content, usage=usage)
+        return GeneratedMarkdownResult(content=content, usage=usage, model_name=self.model_name)
 
     async def regenerate_section_markdown(
         self,
@@ -447,4 +559,4 @@ class FakeLLMProvider:
             thinking_tokens=0,
             total_tokens=230,
         )
-        return GeneratedMarkdownResult(content=content, usage=usage)
+        return GeneratedMarkdownResult(content=content, usage=usage, model_name=self.model_name)

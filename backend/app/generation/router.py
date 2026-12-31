@@ -31,7 +31,10 @@ from app.generation.github import (
     get_project_owner_id,
 )
 from app.generation.llm import LLMError, LLMProvider, LLMUsage
-from app.generation.pipeline import run_full_generation_job
+from app.generation.pipeline import (
+    run_full_generation_job,
+    run_post_generation_reindex,
+)
 from app.generation.schemas import GenerationAcceptedOut, GenerationJobOut
 from app.projects.dependencies import ProjectAccess, require_project_role
 from app.rag.dependencies import get_embedding_provider
@@ -197,6 +200,17 @@ async def post_generate_docs(
         llm_provider=llm_provider,
         embedding_provider=embedding_provider,
         max_token_cap=cap,
+        max_chars_per_doc=settings.llm_max_chars_per_doc,
+        inter_doc_delay_seconds=settings.llm_doc_pacing_seconds,
+        pacing_threshold=settings.llm_doc_pacing_threshold,
+        run_reindex=False,
+    )
+    background_tasks.add_task(
+        run_post_generation_reindex,
+        session_factory,
+        job_id=job_id,
+        project_id=project.id,
+        embedding_provider=embedding_provider,
     )
 
     response.headers["Location"] = f"/projects/{project.id}/jobs/{job_id}"
