@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Outlet, Route, Routes } from "react-router-dom";
@@ -22,6 +22,10 @@ function ProjectOutletStub({ project }: { project: ProjectOut }) {
 }
 
 describe("ProjectsPage", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
   it("lists projects and displays active project quota", async () => {
     renderWithProviders(<ProjectsPage />, {
       initialEntries: ["/projects"],
@@ -30,16 +34,21 @@ describe("ProjectsPage", () => {
 
     expect(await screen.findByText(TEST_PROJECT_LIST_ITEM.name)).toBeInTheDocument();
     expect(screen.getByText("1 / 2 active projects")).toBeInTheDocument();
-    expect(screen.getByText(TEST_PROJECT_LIST_ITEM.role)).toBeInTheDocument();
     expect(
-      screen.getByText(TEST_PROJECT_LIST_ITEM.last_synced_commit_sha!.slice(0, 7)),
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: TEST_PROJECT_LIST_ITEM.name }),
+    ).toHaveAttribute("href", `/projects/${TEST_PROJECT_LIST_ITEM.id}/docs`);
+    expect(
+      screen.queryByText(TEST_PROJECT_LIST_ITEM.role),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(TEST_PROJECT_LIST_ITEM.last_synced_commit_sha!.slice(0, 7)),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /new project/i })).toBeEnabled();
     expect(screen.queryByText(/token budget/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/recent runs/i)).not.toBeInTheDocument();
   });
 
-  it("shows empty state when there are no projects", async () => {
+  it("shows both project slot cards when there are no projects", async () => {
     server.use(
       http.get(`${API_URL}/projects`, () => HttpResponse.json([])),
     );
@@ -49,8 +58,69 @@ describe("ProjectsPage", () => {
       routePath: "/projects",
     });
 
-    expect(await screen.findByText("No projects yet")).toBeInTheDocument();
+    expect(await screen.findByText("Slot 1 of 2")).toBeInTheDocument();
+    expect(screen.getByText("Slot 2 of 2")).toBeInTheDocument();
+    expect(screen.queryByText("No projects yet")).not.toBeInTheDocument();
     expect(screen.getByText("0 / 2 active projects")).toBeInTheDocument();
+  });
+
+  it("places a newly created project into the selected slot (Slot 2 of 2)", async () => {
+    let projects: ProjectListItem[] = [];
+    server.use(
+      http.get(`${API_URL}/projects`, () => HttpResponse.json(projects)),
+      http.post(`${API_URL}/projects`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        const created: ProjectOut = {
+          ...TEST_PROJECT,
+          id: "slot-2-proj",
+          name: String(body.name),
+          github_repo_url: null,
+          default_branch: String(body.default_branch),
+          collaborator_count: 1,
+        };
+        projects = [
+          {
+            ...TEST_PROJECT_LIST_ITEM,
+            id: created.id,
+            name: created.name,
+            github_repo_url: null,
+            default_branch: created.default_branch,
+          },
+        ];
+        return HttpResponse.json(created, { status: 201 });
+      }),
+    );
+
+    const view = renderWithProviders(
+      <Routes>
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route
+          path="/projects/:projectId/docs"
+          element={<div>Docs destination</div>}
+        />
+      </Routes>,
+      { initialEntries: ["/projects"] },
+    );
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /slot 2 of 2/i }));
+
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/project name/i), "Second Slot API");
+    await user.click(within(dialog).getByRole("button", { name: /create project/i }));
+
+    expect(await screen.findByText("Docs destination")).toBeInTheDocument();
+    view.unmount();
+
+    renderWithProviders(<ProjectsPage />, {
+      initialEntries: ["/projects"],
+      routePath: "/projects",
+    });
+
+    expect(await screen.findByText("Slot 1 of 2")).toBeInTheDocument();
+    expect(screen.getByText("Second Slot API")).toBeInTheDocument();
+    expect(screen.queryByText("Slot 2 of 2")).not.toBeInTheDocument();
+    expect(screen.getByText("1 / 2 active projects")).toBeInTheDocument();
   });
 
   it("creates a project, trims empty repo URL to null, and navigates to docs", async () => {

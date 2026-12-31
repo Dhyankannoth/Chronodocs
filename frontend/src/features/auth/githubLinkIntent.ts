@@ -35,6 +35,7 @@ export type PendingGitHubIntent =
       name: string;
       github_repo_url: string;
       default_branch: string;
+      slotIndex?: 0 | 1;
     }
   | {
       kind: "attach_repo";

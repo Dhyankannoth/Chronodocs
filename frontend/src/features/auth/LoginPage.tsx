@@ -1,3 +1,4 @@
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Link, Navigate } from "react-router-dom";
 import { getOAuthLoginUrl } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
@@ -64,75 +65,118 @@ export function LoginPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-layer-0 px-4 py-12 text-ink-body">
-      {/* Subtle ambient glass + CRT permitted behind /login (hidden under prefers-reduced-motion) */}
-      <video
-        src={AMBIENT_VIDEO_URL}
-        autoPlay
-        muted
-        loop
-        playsInline
-        aria-hidden="true"
-        className="ambient-backdrop-video"
-      />
-      <div className="ambient-backdrop-crt" aria-hidden="true" />
-      <div className="ambient-grid-lines" aria-hidden="true">
+    <div className="relative flex min-h-screen flex-col overflow-x-clip bg-layer-0 text-ink-body">
+      <div className="workspace-ambient" aria-hidden="true">
+        <video
+          src={AMBIENT_VIDEO_URL}
+          autoPlay
+          muted
+          loop
+          playsInline
+          className="workspace-ambient-video"
+        />
+        <div className="workspace-ambient-crt" />
+      </div>
+      <div className="workspace-grid-lines" aria-hidden="true">
         <i />
-        <i className="hidden sm:block" />
         <i />
-        <i className="hidden sm:block" />
+        <i />
+        <i />
         <i />
       </div>
 
-      <div className="relative z-10 w-full max-w-sm rounded-ui-lg border border-hairline-strong bg-layer-2/95 p-8 backdrop-blur-md">
+      <header className="relative z-10 mx-auto flex h-16 w-full max-w-[1280px] items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 text-ink-display transition-opacity duration-[140ms] hover:opacity-80 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-4"
+          className="inline-flex items-center transition-opacity duration-[150ms] ease-signature hover:opacity-80 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-4"
         >
-          <ChronodocMark className="h-5 w-5" />
-          <span className="text-[17px] font-medium tracking-[-0.03em]">
-            Chronodoc
-          </span>
+          <ChronodocMark className="h-7 w-auto" />
         </Link>
 
-        <p className="mt-6 text-[11px] font-normal uppercase tracking-[0.22em] text-ink-muted">
-          Workspace Access
-        </p>
-        <h1 className="mt-2 text-2xl font-medium tracking-[-0.04em] text-ink-display">
-          Sign in to Chronodoc
-        </h1>
-        <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
-          Keep technical documentation in sync with your codebase through reviewable diffs.
-        </p>
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-sm text-slate-400 transition-colors duration-[150ms] ease-signature hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-4"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+          <span>Back to home</span>
+        </Link>
+      </header>
 
-        {error && (
-          <AlertBanner tone="error" className="mt-5">
-            {error.message}
-          </AlertBanner>
-        )}
+      <main className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-1 items-center px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+        <div className="grid w-full grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+          <div className="lg:col-span-6 lg:pr-6">
+            <p className="text-[clamp(2rem,3.8vw,3.25rem)] font-medium leading-[1.06] tracking-[-0.04em] text-white">
+              Living documentation, grounded in every commit.
+            </p>
+            <p className="mt-5 max-w-[44ch] text-[15px] leading-relaxed text-slate-400">
+              Generate structured technical docs from any GitHub repository and review every change as a clean diff before it goes live.
+            </p>
+            <p className="mt-8 max-w-[44ch] border-t border-white/[0.09] pt-5 text-[13px] leading-relaxed text-slate-400">
+              New to Chronodoc? Continuing with GitHub or Google creates your workspace automatically.
+            </p>
+          </div>
 
-        <div className="mt-6 space-y-2.5">
-          <a
-            href={getOAuthLoginUrl("github")}
-            className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-ui-md bg-ink-display px-4 text-[13px] font-medium text-ink-inverse transition-colors duration-[140ms] ease-signature hover:bg-ink-body focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
-          >
-            <GitHubIcon className="h-4 w-4" />
-            <span>Continue with GitHub</span>
-          </a>
+          <div className="lg:col-span-5 lg:col-start-8">
+            <section className="usage-bento-card w-full p-7 sm:p-9">
+              <h1 className="text-[24px] font-medium tracking-[-0.03em] text-white">
+                Sign in to Chronodoc
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-slate-400">
+                Sign in or create your workspace to continue.
+              </p>
 
-          <a
-            href={getOAuthLoginUrl("google")}
-            className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-ui-md border border-hairline bg-layer-4 px-4 text-[13px] font-medium text-ink-body transition-[background-color,border-color,color] duration-[140ms] ease-signature hover:border-hairline-strong hover:text-ink-display focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
-          >
-            <GoogleIcon className="h-4 w-4" />
-            <span>Continue with Google</span>
-          </a>
+              {error && (
+                <AlertBanner tone="error" className="mt-5">
+                  {error.message}
+                </AlertBanner>
+              )}
+
+              <div className="mt-7 space-y-3">
+                <a
+                  href={getOAuthLoginUrl("github")}
+                  className="group flex h-12 w-full items-center justify-between rounded-xl bg-white px-4 text-sm font-medium text-slate-950 transition-colors duration-[150ms] ease-signature hover:bg-slate-100 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
+                >
+                  <span className="inline-flex items-center gap-3">
+                    <GitHubIcon className="h-[18px] w-[18px] shrink-0" />
+                    <span>Continue with GitHub</span>
+                  </span>
+                  <ArrowRight
+                    className="h-4 w-4 text-slate-500 transition-transform duration-[150ms] ease-signature group-hover:translate-x-0.5 group-hover:text-slate-950"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                </a>
+
+                <a
+                  href={getOAuthLoginUrl("google")}
+                  className="group flex h-12 w-full items-center justify-between rounded-xl border border-white/[0.12] bg-white/[0.04] px-4 text-sm font-medium text-white transition-colors duration-[150ms] ease-signature hover:border-white/[0.22] hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
+                >
+                  <span className="inline-flex items-center gap-3">
+                    <GoogleIcon className="h-[18px] w-[18px] shrink-0" />
+                    <span>Continue with Google</span>
+                  </span>
+                  <ArrowRight
+                    className="h-4 w-4 text-slate-500 transition-transform duration-[150ms] ease-signature group-hover:translate-x-0.5 group-hover:text-white"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                </a>
+              </div>
+
+              <p className="mt-7 border-t border-white/[0.08] pt-5 text-xs leading-relaxed text-slate-400">
+                Use GitHub for direct repository access. Additional providers can be linked later in account settings.
+              </p>
+            </section>
+          </div>
         </div>
+      </main>
 
-        <p className="mt-6 border-t border-hairline-subtle pt-4 text-xs leading-relaxed text-ink-muted">
-          Use your GitHub or Google account. Additional providers can be linked later in account settings.
-        </p>
-      </div>
+      <footer className="relative z-10 mx-auto flex w-full max-w-[1280px] items-center justify-between px-4 pb-6 pt-2 text-xs text-slate-500 sm:px-6 lg:px-8">
+        <span>Chronodoc</span>
+        <span className="font-mono text-[11px] text-slate-500">
+          OAuth 2.0 · Encrypted sessions
+        </span>
+      </footer>
     </div>
   );
 }

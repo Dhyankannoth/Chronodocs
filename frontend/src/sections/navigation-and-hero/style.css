@@ -146,15 +146,11 @@
     color: #fff;
   }
 
-  .brand svg {
-    width: 20px;
-    height: 20px;
+  .brand img {
+    height: 26px;
+    width: auto;
+    display: block;
     flex-shrink: 0;
-    stroke-width: 1.6;
-  }
-
-  .brand svg path:last-child {
-    stroke: #fff;
   }
 
   nav {

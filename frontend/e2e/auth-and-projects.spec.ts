@@ -57,7 +57,9 @@ test.describe("Auth, Account Settings, Projects, and Webhooks", () => {
 
     await page.goto("/projects");
     await expect(page.getByText("1 / 2 active projects")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Atlas API" })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Atlas API", exact: true }),
+    ).toBeVisible();
 
     // Simulate server-side 409 cap race inside Create project modal
     mock.forceCreateProjectCap(
@@ -65,7 +67,10 @@ test.describe("Auth, Account Settings, Projects, and Webhooks", () => {
     );
     await page.getByRole("button", { name: "New project" }).click();
     await page.getByLabel("Project name").fill("Overflow Project");
-    await page.getByRole("button", { name: "Create project" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Create project" })
+      .click();
     await expect(
       page.getByRole("alert").getByText("You have reached the limit of 2 active projects."),
     ).toBeVisible();

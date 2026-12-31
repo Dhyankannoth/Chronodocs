@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { API_URL } from "../../../api/client";
@@ -108,5 +108,36 @@ describe("UsageDashboardPage", () => {
     expect(
       screen.getByText("Save tokens on repos that already have docs"),
     ).toBeInTheDocument();
+  });
+
+  it("renders interactive 3D pie slices that pin and display details on click", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<UsageDashboardPage />, {
+      initialEntries: ["/usage"],
+      routePath: "/usage",
+    });
+
+    const pie = await screen.findByTestId("usage-breakdown-pie");
+    const readout = screen.getByTestId("usage-pie-readout");
+    expect(readout).toHaveTextContent("6,000 tokens total");
+
+    const slices = within(pie).getAllByRole("button");
+    expect(slices).toHaveLength(2);
+
+    const regenSlice = within(pie).getByRole("button", {
+      name: /Section refresh: 1,800 tokens \(30%\)/i,
+    });
+    expect(regenSlice).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(regenSlice);
+    expect(regenSlice).toHaveAttribute("aria-pressed", "true");
+    expect(readout).toHaveTextContent("Section refresh");
+    expect(readout).toHaveTextContent("1,800 (30%)");
+    expect(readout).toHaveTextContent("1 run");
+
+    await user.click(regenSlice);
+    expect(regenSlice).toHaveAttribute("aria-pressed", "false");
+    await user.unhover(regenSlice);
+    expect(readout).toHaveTextContent("6,000 tokens total");
   });
 });

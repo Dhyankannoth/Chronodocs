@@ -66,17 +66,17 @@ export function RegenerateSectionButton({
   }
 
   return (
-    <div className="inline-flex flex-wrap items-center gap-2">
+    <div className="flex w-full flex-col gap-1.5">
       <Button
         variant="ghost"
         size="sm"
         loading={mutation.isPending}
         onClick={() => mutation.mutate()}
-        className="h-7 rounded-[4px] border border-white/[0.12] bg-[#0c0c0c] px-2.5 text-xs text-[#d4d4d8] hover:border-white/[0.28] hover:bg-[#161616] hover:text-white"
+        className="h-8 w-full justify-start gap-2.5 rounded-[6px] border-0 bg-transparent px-2.5 text-[13px] font-normal text-[#ededed] transition-colors duration-[150ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white/[0.06] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-white"
       >
         {!mutation.isPending && (
           <RefreshCw
-            className="h-3.5 w-3.5"
+            className="h-4 w-4 shrink-0 text-[#85858b]"
             strokeWidth={1.5}
             aria-hidden="true"
           />
@@ -87,7 +87,7 @@ export function RegenerateSectionButton({
       {createdUpdate && (
         <div
           role="status"
-          className="inline-flex flex-wrap items-center gap-1.5 rounded-ui-sm border border-status-success-border bg-status-success-bg px-2.5 py-1 text-xs text-status-success-fg"
+          className="mx-1 inline-flex flex-wrap items-center gap-1.5 rounded-[6px] border border-status-success-border bg-status-success-bg px-2.5 py-1.5 text-xs text-status-success-fg"
         >
           <CheckCircle2
             className="h-3.5 w-3.5 shrink-0"

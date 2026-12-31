@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, GitCommitHorizontal, KeyRound, Webhook } from "lucide-react";
+import { Check, Copy, GitCommitHorizontal, KeyRound, Loader2 } from "lucide-react";
 import { ApiError, getWebhookEndpointUrl, rotateWebhookSecret } from "../../api/client";
 import type { ProjectOut } from "../../api/types";
 import { formatShortSha } from "../../lib/rbac";
-import { AlertBanner, Button, DS_CARD, DS_CARD_INSET, DS_INPUT } from "../../components/ui";
+import { AlertBanner } from "../../components/ui";
 
 async function copyText(text: string): Promise<boolean> {
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -84,181 +84,214 @@ export function WebhookSettingsPanel({ project }: { project: ProjectOut }) {
   }
 
   return (
-    <section className={DS_CARD}>
-      <div className="flex flex-col gap-3 border-b border-hairline-subtle px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <Webhook className="h-4 w-4 text-ink-muted" strokeWidth={1.5} aria-hidden="true" />
-            <h2 className="text-[15px] font-medium tracking-[-0.02em] text-ink-display">
-              GitHub webhook
-            </h2>
+    <section className="usage-bento-card flex h-full min-w-0 flex-col justify-between p-6">
+      <div>
+        <div className="flex flex-col gap-3 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h2 className="text-base font-medium text-white">GitHub webhook</h2>
+            <p className="mt-1 text-xs text-slate-400">
+              Receive push events to keep documentation synchronized with your
+              repository
+            </p>
           </div>
-          <p className="mt-1 text-xs text-ink-muted">
-            Receive push events to keep documentation synchronized with your repository.
-          </p>
-        </div>
 
-        <div className="inline-flex items-center gap-1.5 rounded-ui-sm border border-hairline bg-layer-1 px-2.5 py-1 text-xs text-ink-secondary">
-          <GitCommitHorizontal
-            className="h-3.5 w-3.5 text-ink-muted"
-            strokeWidth={1.5}
-            aria-hidden="true"
-          />
-          <span>Last synced</span>
-          <span
-            className="font-mono font-medium text-ink-display tabular-nums"
-            title={project.last_synced_commit_sha ?? undefined}
-          >
-            {formatShortSha(project.last_synced_commit_sha)}
-          </span>
-        </div>
-      </div>
-
-      <div className="space-y-5 px-5 py-5">
-        <div>
-          <label
-            htmlFor="webhook-payload-url"
-            className="block text-xs font-medium text-ink-secondary"
-          >
-            Payload URL
-          </label>
-          <div className="mt-1.5 flex items-center gap-2">
-            <input
-              id="webhook-payload-url"
-              type="text"
-              readOnly
-              value={endpointUrl}
-              className={`min-w-0 flex-1 ${DS_INPUT} font-mono text-xs`}
+          <div className="inline-flex shrink-0 items-center gap-2 text-xs text-slate-400">
+            <GitCommitHorizontal
+              className="h-4 w-4 text-slate-400"
+              strokeWidth={1.5}
+              aria-hidden="true"
             />
-            <Button
-              variant="secondary"
-              size="sm"
-              className="h-9 shrink-0"
-              onClick={handleCopyUrl}
+            <span>Last synced</span>
+            <span
+              className="font-mono font-medium text-white tabular-nums"
+              title={project.last_synced_commit_sha ?? undefined}
             >
-              {copiedUrl ? (
-                <>
-                  <Check className="h-4 w-4 text-accent-teal-solid" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Copy URL</span>
-                </>
-              )}
-            </Button>
+              {formatShortSha(project.last_synced_commit_sha)}
+            </span>
           </div>
         </div>
 
-        <div className={`${DS_CARD_INSET} px-4 py-3`}>
-          <p className="text-xs font-medium text-ink-display">Setup checklist</p>
-          <ul className="mt-2 space-y-1.5 text-xs text-ink-secondary">
-            <li className="flex items-start gap-2">
-              <span
-                className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-teal-solid"
-                aria-hidden="true"
+        <div className="mt-6 space-y-5">
+          <div>
+            <label
+              htmlFor="webhook-payload-url"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Payload URL
+            </label>
+            <div className="mt-2 flex items-center gap-2">
+              <input
+                id="webhook-payload-url"
+                type="text"
+                readOnly
+                value={endpointUrl}
+                className="h-9 min-w-0 flex-1 rounded-xl border border-white/[0.12] bg-black/35 px-3 font-mono text-xs text-slate-200 transition-[border-color] duration-[150ms] ease-signature hover:border-white/[0.22] focus:border-sky-400/50 focus:outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
               />
-              <span>
-                Content type:{" "}
-                <code className="font-mono text-ink-display">application/json</code>
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span
-                className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-teal-solid"
-                aria-hidden="true"
-              />
-              <span>
-                Events: select{" "}
-                <span className="font-medium text-ink-display">Just the push event</span>
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span
-                className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-teal-solid"
-                aria-hidden="true"
-              />
-              <span>
-                Target branch:{" "}
-                <code className="font-mono text-ink-display">
-                  {project.default_branch}
-                </code>
-              </span>
-            </li>
-          </ul>
-        </div>
-
-        {error && (
-          <AlertBanner tone="error" onDismiss={() => setError(null)}>
-            {error}
-          </AlertBanner>
-        )}
-
-        {ephemeralSecret && (
-          <div
-            role="status"
-            aria-label="New webhook secret"
-            className="rounded-ui-md border border-status-warning-border bg-status-warning-bg p-4"
-          >
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <p className="text-[13px] font-medium text-status-warning-fg">
-                  Save this webhook secret now
-                </p>
-                <p className="mt-0.5 text-xs text-ink-body">
-                  For security, this secret is shown only once and cannot be retrieved again after you dismiss it.
-                </p>
-              </div>
-              <Button variant="ghost" size="sm" onClick={handleDismissSecret}>
-                Dismiss
-              </Button>
-            </div>
-            <div className="mt-3 flex items-center gap-2">
-              <code
-                data-testid="webhook-secret-value"
-                className="min-w-0 flex-1 overflow-x-auto rounded-ui-sm border border-status-warning-border bg-layer-1 px-3 py-2 font-mono text-xs text-ink-display select-all"
+              <button
+                type="button"
+                onClick={handleCopyUrl}
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-medium text-white whitespace-nowrap transition-[background-color,border-color,color] duration-[150ms] ease-signature hover:border-white/25 hover:bg-white/[0.12] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
               >
-                {ephemeralSecret}
-              </code>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="h-9 shrink-0"
-                onClick={handleCopySecret}
-              >
-                {copiedSecret ? (
+                {copiedUrl ? (
                   <>
-                    <Check className="h-4 w-4 text-accent-teal-solid" strokeWidth={1.5} aria-hidden="true" />
+                    <Check
+                      className="h-4 w-4 text-sky-300"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
                     <span>Copied</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                    <span>Copy secret</span>
+                    <Copy
+                      className="h-4 w-4"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                    <span>Copy URL</span>
                   </>
                 )}
-              </Button>
+              </button>
             </div>
           </div>
-        )}
 
-        <div className="flex flex-col gap-3 border-t border-hairline-subtle pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-ink-muted">
-            Generating a new secret immediately invalidates any previously configured webhook secret.
-          </p>
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={isRotating}
-            onClick={handleRotateSecret}
-          >
-            <KeyRound className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-            <span>
-              {hasRotated ? "Rotate webhook secret" : "Generate webhook secret"}
-            </span>
-          </Button>
+          <div className="rounded-xl border border-white/[0.08] bg-black/30 px-4 py-3">
+            <p className="text-xs font-medium text-white">Setup checklist</p>
+            <ul className="mt-2 space-y-2 text-xs text-slate-300">
+              <li className="flex items-start gap-2">
+                <span
+                  className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400"
+                  aria-hidden="true"
+                />
+                <span>
+                  Content type:{" "}
+                  <code className="font-mono text-white">application/json</code>
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span
+                  className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400"
+                  aria-hidden="true"
+                />
+                <span>
+                  Events: select{" "}
+                  <span className="font-medium text-white">
+                    Just the push event
+                  </span>
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span
+                  className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400"
+                  aria-hidden="true"
+                />
+                <span>
+                  Target branch:{" "}
+                  <code className="font-mono text-white">
+                    {project.default_branch}
+                  </code>
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          {error && (
+            <AlertBanner tone="error" onDismiss={() => setError(null)}>
+              {error}
+            </AlertBanner>
+          )}
+
+          {ephemeralSecret && (
+            <div
+              role="status"
+              aria-label="New webhook secret"
+              className="rounded-xl border border-amber-400/25 bg-amber-400/10 p-4"
+            >
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p className="text-xs font-medium text-amber-200">
+                    Save this webhook secret now
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-slate-300">
+                    For security, this secret is shown only once and cannot be
+                    retrieved again after you dismiss it.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDismissSecret}
+                  className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg px-3 text-xs font-medium text-slate-200 transition-colors duration-[150ms] hover:bg-white/[0.08] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <div className="mt-3 flex items-center gap-2">
+                <code
+                  data-testid="webhook-secret-value"
+                  className="min-w-0 flex-1 overflow-x-auto rounded-lg border border-amber-400/25 bg-black/40 px-3 py-2 font-mono text-xs text-white select-all"
+                >
+                  {ephemeralSecret}
+                </code>
+                <button
+                  type="button"
+                  onClick={handleCopySecret}
+                  className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] px-4 text-xs font-medium text-white whitespace-nowrap transition-[background-color,border-color,color] duration-[150ms] ease-signature hover:border-white/25 hover:bg-white/[0.12] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
+                >
+                  {copiedSecret ? (
+                    <>
+                      <Check
+                        className="h-4 w-4 text-sky-300"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy
+                        className="h-4 w-4"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      <span>Copy secret</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
+      </div>
+
+      <div className="mt-6 flex flex-col gap-3 border-t border-white/[0.08] pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs text-slate-400">
+          Generating a new secret immediately invalidates any previously
+          configured webhook secret
+        </p>
+        <button
+          type="button"
+          disabled={isRotating}
+          aria-busy={isRotating || undefined}
+          onClick={handleRotateSecret}
+          className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-medium text-white whitespace-nowrap transition-[background-color,border-color,color,opacity] duration-[150ms] ease-signature hover:border-white/25 hover:bg-white/[0.12] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          {isRotating ? (
+            <Loader2
+              className="h-4 w-4 animate-spin"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+          ) : (
+            <KeyRound
+              className="h-4 w-4"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+          )}
+          <span>
+            {hasRotated ? "Rotate webhook secret" : "Generate webhook secret"}
+          </span>
+        </button>
       </div>
     </section>
   );

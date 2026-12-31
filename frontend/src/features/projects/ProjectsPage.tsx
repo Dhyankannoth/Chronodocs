@@ -3,11 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
-  FileText,
-  FolderGit2,
-  FolderKanban,
   GitBranch,
-  GitCommitHorizontal,
   Plus,
 } from "lucide-react";
 import {
@@ -15,7 +11,6 @@ import {
   createProject,
   importDocumentsFromGitHub,
   inspectRepo,
-  listDocuments,
   listPendingUpdates,
   listProjects,
   triggerGeneration,
@@ -23,6 +18,7 @@ import {
 import { queryKeys } from "../../api/queryKeys";
 import type {
   ProjectCreate,
+  ProjectListItem,
   ProjectOut,
   RepoInspectOut,
 } from "../../api/types";
@@ -35,17 +31,87 @@ import {
   normalizeGitHubRepoUrl,
   type PendingGitHubIntent,
 } from "../auth";
-import { formatShortSha } from "../../lib/rbac";
 import {
   AlertBanner,
   Button,
-  DS_INPUT,
-  EmptyState,
   Modal,
   Spinner,
 } from "../../components/ui";
 
 const MAX_ACTIVE_PROJECTS = 2;
+
+type ProjectSlotIndex = 0 | 1;
+type ProjectSlotIds = [string | null, string | null];
+
+function getSlotsStorageKey(userId: string | undefined): string {
+  return `chronodoc.projectSlots.${userId ?? "default"}`;
+}
+
+function readStoredSlots(userId: string | undefined): ProjectSlotIds {
+  try {
+    const raw = window.localStorage.getItem(getSlotsStorageKey(userId));
+    if (!raw) return [null, null];
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      Array.isArray(parsed) &&
+      parsed.length === 2 &&
+      (parsed[0] === null || typeof parsed[0] === "string") &&
+      (parsed[1] === null || typeof parsed[1] === "string")
+    ) {
+      return [parsed[0], parsed[1]];
+    }
+    return [null, null];
+  } catch {
+    return [null, null];
+  }
+}
+
+function writeStoredSlots(
+  userId: string | undefined,
+  slots: ProjectSlotIds,
+): void {
+  try {
+    window.localStorage.setItem(
+      getSlotsStorageKey(userId),
+      JSON.stringify(slots),
+    );
+  } catch {
+    // Ignore storage quota or private-mode restrictions.
+  }
+}
+
+function reconcileProjectSlots(
+  projects: ProjectListItem[],
+  stored: ProjectSlotIds,
+): [ProjectListItem | null, ProjectListItem | null] {
+  const byId = new Map(projects.map((p) => [p.id, p]));
+  const result: [ProjectListItem | null, ProjectListItem | null] = [null, null];
+  const placed = new Set<string>();
+
+  for (const idx of [0, 1] as const) {
+    const id = stored[idx];
+    if (id && !placed.has(id)) {
+      const match = byId.get(id);
+      if (match) {
+        result[idx] = match;
+        placed.add(id);
+      }
+    }
+  }
+
+  for (const project of projects) {
+    if (placed.has(project.id)) continue;
+    const openIdx = result[0] === null ? 0 : result[1] === null ? 1 : -1;
+    if (openIdx === -1) break;
+    result[openIdx] = project;
+    placed.add(project.id);
+  }
+
+  return result;
+}
+
+const MODAL_INPUT =
+  "h-11 w-full rounded-xl border border-white/[0.10] bg-white/[0.035] px-3.5 text-sm text-white placeholder:text-slate-500 transition-[border-color,background-color,box-shadow] duration-[150ms] ease-signature hover:border-white/[0.18] focus:border-white/35 focus:bg-white/[0.055] focus:outline-none focus:ring-2 focus:ring-white/10 disabled:cursor-not-allowed disabled:opacity-50";
 
 function formatCreateError(err: unknown): string {
   if (err instanceof ApiError) {
@@ -96,6 +162,19 @@ export function ProjectsPage() {
   const { user, refetchUser } = useAuth();
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [selectedSlot, setSelectedSlot] = useState<ProjectSlotIndex>(0);
+  const slotsStorageKey = getSlotsStorageKey(user?.id);
+  const [slotState, setSlotState] = useState<{
+    key: string;
+    ids: ProjectSlotIds;
+  }>(() => ({
+    key: slotsStorageKey,
+    ids: readStoredSlots(user?.id),
+  }));
+  const storedSlotIds: ProjectSlotIds =
+    slotState.key === slotsStorageKey
+      ? slotState.ids
+      : readStoredSlots(user?.id);
   const [name, setName] = useState("");
   const [repoUrl, setRepoUrl] = useState("");
   const [defaultBranch, setDefaultBranch] = useState("main");
@@ -119,14 +198,60 @@ export function ProjectsPage() {
   });
 
   const projectsList = projectsQuery.data ?? [];
+  const slottedProjects = reconcileProjectSlots(projectsList, storedSlotIds);
+  const firstOpenSlot: ProjectSlotIndex = slottedProjects[0] === null ? 0 : 1;
 
-  const docQueries = useQueries({
-    queries: projectsList.map((project) => ({
-      queryKey: queryKeys.documents(project.id),
-      queryFn: () => listDocuments(project.id),
-      staleTime: 30_000,
-    })),
-  });
+  useEffect(() => {
+    if (slotState.key !== slotsStorageKey) {
+      setSlotState({
+        key: slotsStorageKey,
+        ids: readStoredSlots(user?.id),
+      });
+    }
+  }, [slotState.key, slotsStorageKey, user?.id]);
+
+  useEffect(() => {
+    if (!projectsQuery.isSuccess || !user?.id || slotState.key !== slotsStorageKey) {
+      return;
+    }
+    const next: ProjectSlotIds = [
+      slottedProjects[0]?.id ?? null,
+      slottedProjects[1]?.id ?? null,
+    ];
+    if (next[0] !== slotState.ids[0] || next[1] !== slotState.ids[1]) {
+      setSlotState({ key: slotsStorageKey, ids: next });
+      writeStoredSlots(user.id, next);
+    }
+  }, [
+    projectsQuery.isSuccess,
+    slottedProjects[0]?.id,
+    slottedProjects[1]?.id,
+    slotState.key,
+    slotState.ids[0],
+    slotState.ids[1],
+    slotsStorageKey,
+    user?.id,
+  ]);
+
+  function assignProjectToSlot(
+    projectId: string,
+    preferredSlot: ProjectSlotIndex,
+  ) {
+    const next: ProjectSlotIds = [
+      slottedProjects[0]?.id ?? null,
+      slottedProjects[1]?.id ?? null,
+    ];
+    if (next[preferredSlot] === null) {
+      next[preferredSlot] = projectId;
+    } else {
+      const otherSlot: ProjectSlotIndex = preferredSlot === 0 ? 1 : 0;
+      if (next[otherSlot] === null) {
+        next[otherSlot] = projectId;
+      }
+    }
+    setSlotState({ key: slotsStorageKey, ids: next });
+    writeStoredSlots(user?.id, next);
+  }
 
   const pendingQueries = useQueries({
     queries: projectsList.map((project) => ({
@@ -136,9 +261,18 @@ export function ProjectsPage() {
     })),
   });
 
+  const pendingCountByProjectId = new Map<string, number>();
+  projectsList.forEach((project, idx) => {
+    pendingCountByProjectId.set(
+      project.id,
+      pendingQueries[idx]?.data?.length ?? 0,
+    );
+  });
+
   const createMutation = useMutation({
     mutationFn: (payload: ProjectCreate) => createProject(payload),
     onSuccess: async (created) => {
+      assignProjectToSlot(created.id, selectedSlot);
       await queryClient.invalidateQueries({ queryKey: queryKeys.projects });
       setModalOpen(false);
       resetForm();
@@ -160,8 +294,9 @@ export function ProjectsPage() {
     setIsFinalizingRepo(false);
   }
 
-  function openModal() {
+  function openModal(slot?: ProjectSlotIndex) {
     resetForm();
+    setSelectedSlot(slot ?? firstOpenSlot);
     setModalOpen(true);
   }
 
@@ -177,6 +312,7 @@ export function ProjectsPage() {
     payload: { name: string; github_repo_url: string; default_branch: string },
     mode: "generate" | "import",
     canImportRepoDocs: boolean,
+    slotOverride?: ProjectSlotIndex,
   ) {
     setIsFinalizingRepo(true);
     setFormError(null);
@@ -186,9 +322,11 @@ export function ProjectsPage() {
         : "Creating project and importing existing repository docs...",
     );
 
+    const targetSlot = slotOverride ?? selectedSlot;
     let created: ProjectOut | null = null;
     try {
       created = await createProject(payload);
+      assignProjectToSlot(created.id, targetSlot);
       await queryClient.invalidateQueries({ queryKey: queryKeys.projects });
 
       if (mode === "generate") {
@@ -235,6 +373,7 @@ export function ProjectsPage() {
               kind: "create_with_repo",
               userId: user.id,
               createdAt: Date.now(),
+              slotIndex: targetSlot,
               ...payload,
             });
             return;
@@ -248,11 +387,15 @@ export function ProjectsPage() {
     }
   }
 
-  async function inspectAndProceed(payload: {
-    name: string;
-    github_repo_url: string;
-    default_branch: string;
-  }) {
+  async function inspectAndProceed(
+    payload: {
+      name: string;
+      github_repo_url: string;
+      default_branch: string;
+    },
+    slotOverride?: ProjectSlotIndex,
+  ) {
+    const targetSlot = slotOverride ?? selectedSlot;
     setIsInspecting(true);
     setFormError(null);
     setResumeStatus("Inspecting repository for existing documentation...");
@@ -271,7 +414,7 @@ export function ProjectsPage() {
         return;
       }
 
-      await finalizeRepoProject(payload, "generate", false);
+      await finalizeRepoProject(payload, "generate", false, targetSlot);
     } catch (err) {
       setResumeStatus(null);
       if (
@@ -286,6 +429,7 @@ export function ProjectsPage() {
             kind: "create_with_repo",
             userId: user.id,
             createdAt: Date.now(),
+            slotIndex: targetSlot,
             ...payload,
           });
           return;
@@ -316,16 +460,26 @@ export function ProjectsPage() {
     if (!intent || intent.kind !== "create_with_repo") return;
 
     resumingRef.current = true;
+    const restoredSlot: ProjectSlotIndex | undefined =
+      intent.slotIndex === 0 || intent.slotIndex === 1
+        ? intent.slotIndex
+        : undefined;
+    if (restoredSlot !== undefined) {
+      setSelectedSlot(restoredSlot);
+    }
     setName(intent.name);
     setRepoUrl(intent.github_repo_url);
     setDefaultBranch(intent.default_branch);
     setModalOpen(true);
 
-    void inspectAndProceed({
-      name: intent.name,
-      github_repo_url: intent.github_repo_url,
-      default_branch: intent.default_branch,
-    }).finally(() => {
+    void inspectAndProceed(
+      {
+        name: intent.name,
+        github_repo_url: intent.github_repo_url,
+        default_branch: intent.default_branch,
+      },
+      restoredSlot,
+    ).finally(() => {
       resumingRef.current = false;
     });
   }, [user]);
@@ -372,12 +526,13 @@ export function ProjectsPage() {
         kind: "create_with_repo",
         userId: user.id,
         createdAt: Date.now(),
+        slotIndex: selectedSlot,
         ...payload,
       });
       return;
     }
 
-    void inspectAndProceed(payload);
+    void inspectAndProceed(payload, selectedSlot);
   }
 
   async function handleConfirmAfterInspect() {
@@ -466,7 +621,7 @@ export function ProjectsPage() {
         <Button
           variant="primary"
           disabled={atProjectCap || projectsQuery.isLoading}
-          onClick={openModal}
+          onClick={() => openModal()}
         >
           <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           <span>New project</span>
@@ -525,179 +680,99 @@ export function ProjectsPage() {
           <AlertBanner tone="error" title="Could not load projects">
             {projectsQuery.error.message}
           </AlertBanner>
-        ) : projects.length === 0 ? (
-          <EmptyState
-            icon={<FolderKanban className="h-5 w-5" strokeWidth={1.5} />}
-            title="No projects yet"
-            description="Connect a GitHub repository for commit-driven doc sync or start from Markdown imports"
-            actions={
-              <Button variant="primary" onClick={openModal}>
-                <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                <span>Create first project</span>
-              </Button>
-            }
-          />
         ) : (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-            {projects.map((project, index) => {
-              const docQuery = docQueries[index];
-              const pendingQuery = pendingQueries[index];
+            {slottedProjects.map((project, index) => {
+              const slotIndex = index as ProjectSlotIndex;
 
-              const docCount = docQuery?.isSuccess ? docQuery.data.length : undefined;
-              const pendingCount = pendingQuery?.data?.length ?? 0;
+              if (!project) {
+                return (
+                  <button
+                    key={`slot-${slotIndex}`}
+                    type="button"
+                    onClick={() => openModal(slotIndex)}
+                    className="usage-bento-card-dashed group relative flex min-h-[224px] flex-col items-center justify-center p-6 text-center transition-[background-color,border-color,transform] duration-[180ms] ease-signature hover:scale-[1.015] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 motion-reduce:hover:scale-100"
+                  >
+                    <span
+                      className="pointer-events-none absolute right-6 top-6 inline-flex h-6 w-6 items-center justify-center text-slate-500 transition-colors duration-[150ms] group-hover:text-white"
+                      aria-hidden="true"
+                    >
+                      <Plus className="h-4 w-4" strokeWidth={1.5} />
+                    </span>
+
+                    <div className="w-full max-w-[85%]">
+                      <span className="block truncate text-[28px] leading-[1.15] font-medium tracking-[-0.03em] text-slate-200 transition-colors duration-[150ms] group-hover:text-white sm:text-[32px]">
+                        Add project
+                      </span>
+                      <p className="mt-2 text-xs text-slate-400">
+                        Connect a GitHub repository or start from Markdown
+                      </p>
+                    </div>
+
+                    <span className="absolute bottom-6 left-6 font-mono text-xs text-slate-500 tabular-nums">
+                      Slot {slotIndex + 1} of {MAX_ACTIVE_PROJECTS}
+                    </span>
+                  </button>
+                );
+              }
+
+              const pendingCount = pendingCountByProjectId.get(project.id) ?? 0;
 
               return (
                 <article
                   key={project.id}
-                  className="usage-bento-card usage-bento-card-interactive group flex min-w-0 flex-col justify-between overflow-hidden transition-[background-color,border-color] duration-[150ms] ease-signature"
+                  className="usage-bento-card usage-bento-card-interactive group relative flex min-h-[224px] min-w-0 cursor-pointer flex-col items-center justify-center p-6 text-center transition-[background-color,border-color,transform,box-shadow] duration-[180ms] ease-signature hover:scale-[1.015] hover:shadow-[0_20px_44px_-20px_rgba(0,0,0,0.85)] focus-within:border-white/30 focus-within:ring-1 focus-within:ring-sky-400/50 motion-reduce:hover:scale-100"
                 >
-                  <div className="p-6">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${
-                            project.github_repo_url
-                              ? "bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.65)]"
-                              : "bg-slate-500"
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <Link
-                          to={`/projects/${project.id}/docs`}
-                          className="truncate text-base leading-6 font-medium text-white transition-colors duration-[150ms] hover:text-sky-300 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
-                        >
-                          {project.name}
-                        </Link>
-                      </div>
-                      <span className="usage-bento-pill shrink-0 rounded-full px-3 py-1 font-mono text-xs text-slate-300">
-                        {project.role}
-                      </span>
-                    </div>
+                  <span
+                    className="pointer-events-none absolute right-6 top-6 inline-flex h-6 w-6 items-center justify-center text-slate-500 transition-colors duration-[150ms] group-hover:text-white"
+                    aria-hidden="true"
+                  >
+                    <ArrowUpRight
+                      className="h-4 w-4 transition-transform duration-[150ms] ease-signature group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                      strokeWidth={1.5}
+                    />
+                  </span>
 
-                    <div className="mt-3.5 min-w-0 text-xs text-slate-300">
-                      {project.github_repo_url ? (
-                        <a
-                          href={project.github_repo_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex max-w-full min-w-0 items-center gap-2 font-mono text-slate-200 transition-colors duration-[150ms] hover:text-sky-300 hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
-                          title={project.github_repo_url}
-                        >
-                          <FolderGit2
-                            className="h-4 w-4 shrink-0 text-slate-400"
-                            strokeWidth={1.5}
-                            aria-hidden="true"
-                          />
-                          <span className="truncate">
-                            {repoDisplayLabel(project.github_repo_url)}
-                          </span>
-                        </a>
-                      ) : (
-                        <span className="inline-flex items-center gap-2 text-slate-400">
-                          <FileText
-                            className="h-4 w-4 shrink-0"
-                            strokeWidth={1.5}
-                            aria-hidden="true"
-                          />
-                          <span>Markdown only</span>
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-xs text-slate-400 tabular-nums">
-                      <span className="inline-flex min-w-0 items-center gap-2">
-                        <GitBranch
-                          className="h-4 w-4 shrink-0"
-                          strokeWidth={1.5}
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">{project.default_branch}</span>
-                      </span>
-                      <span
-                        className="inline-flex items-center gap-2"
-                        title={project.last_synced_commit_sha ?? undefined}
+                  <div className="w-full max-w-[85%]">
+                    <Link
+                      to={`/projects/${project.id}/docs`}
+                      className="block truncate text-[28px] leading-[1.15] font-medium tracking-[-0.03em] text-white transition-colors duration-[150ms] group-hover:text-sky-100 focus-visible:outline-none sm:text-[32px] after:absolute after:inset-0 after:content-['']"
+                    >
+                      {project.name}
+                    </Link>
+                    {project.github_repo_url ? (
+                      <p
+                        title={project.github_repo_url}
+                        className="mt-2 truncate font-mono text-xs text-slate-400"
                       >
-                        <GitCommitHorizontal
-                          className="h-4 w-4 shrink-0"
-                          strokeWidth={1.5}
-                          aria-hidden="true"
-                        />
-                        <span>{formatShortSha(project.last_synced_commit_sha)}</span>
-                      </span>
-                    </div>
+                        {repoDisplayLabel(project.github_repo_url)}
+                      </p>
+                    ) : (
+                      <p className="mt-2 truncate text-xs text-slate-500">
+                        Markdown only
+                      </p>
+                    )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-4 border-t border-white/[0.08] px-6 py-4 text-xs">
-                    <div className="flex min-w-0 items-center gap-4 font-mono tabular-nums">
-                      <span className="text-slate-300">
-                        {docCount === undefined
-                          ? "— docs"
-                          : `${docCount} ${docCount === 1 ? "doc" : "docs"}`}
-                      </span>
-                      {pendingCount > 0 && (
-                        <Link
-                          to={`/projects/${project.id}/updates`}
-                          className="inline-flex items-center gap-1.5 truncate text-sky-300 transition-colors duration-[150ms] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan"
-                        >
-                          <span
-                            className="h-1.5 w-1.5 rounded-full bg-sky-400"
-                            aria-hidden="true"
-                          />
-                          <span>{pendingCount} pending</span>
-                        </Link>
-                      )}
-                    </div>
+                  {pendingCount > 0 && (
+                    <Link
+                      to={`/projects/${project.id}/updates`}
+                      className="absolute bottom-6 left-6 z-10 font-mono text-xs text-sky-300 tabular-nums transition-colors duration-[150ms] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
+                    >
+                      {pendingCount} pending
+                    </Link>
+                  )}
 
-                    <div className="flex shrink-0 items-center gap-4">
-                      <Link
-                        to={`/projects/${project.id}/settings`}
-                        aria-label={`Settings for ${project.name}`}
-                        className="text-slate-400 transition-colors duration-[150ms] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan"
-                      >
-                        Settings
-                      </Link>
-                      <Link
-                        to={`/projects/${project.id}/docs`}
-                        className="inline-flex items-center gap-1 font-medium text-sky-300 transition-colors duration-[150ms] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan"
-                      >
-                        <span>Open</span>
-                        <ArrowUpRight
-                          className="h-4 w-4 transition-transform duration-[150ms] ease-signature group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                          strokeWidth={1.5}
-                          aria-hidden="true"
-                        />
-                      </Link>
-                    </div>
-                  </div>
+                  <Link
+                    to={`/projects/${project.id}/settings`}
+                    aria-label={`Settings for ${project.name}`}
+                    className="absolute bottom-6 right-6 z-10 text-xs text-slate-400 opacity-75 transition-[color,opacity] duration-[150ms] group-hover:opacity-100 hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
+                  >
+                    Settings
+                  </Link>
                 </article>
               );
             })}
-
-            {activeCount === 1 && (
-              <button
-                type="button"
-                onClick={openModal}
-                className="usage-bento-card-dashed group flex min-h-[180px] flex-col justify-between p-6 text-left transition-[background-color,border-color] duration-[150ms] ease-signature focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="text-base leading-6 font-medium text-white">
-                      Add project
-                    </span>
-                    <span className="usage-bento-pill rounded-full px-3 py-1 font-mono text-xs text-slate-400 tabular-nums">
-                      Slot 2 of {MAX_ACTIVE_PROJECTS}
-                    </span>
-                  </div>
-                  <p className="mt-3 text-xs leading-5 text-slate-400">
-                    Connect a GitHub repository or start from Markdown
-                  </p>
-                </div>
-                <div className="mt-5 flex items-center justify-between border-t border-white/[0.08] pt-4 text-xs font-medium text-slate-300 transition-colors duration-[150ms] group-hover:text-sky-300">
-                  <span>Create project</span>
-                  <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                </div>
-              </button>
-            )}
           </div>
         )}
       </div>
@@ -731,14 +806,14 @@ export function ProjectsPage() {
             }}
           />
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-5">
             {resumeStatus && <AlertBanner tone="info">{resumeStatus}</AlertBanner>}
             {formError && <AlertBanner tone="error">{formError}</AlertBanner>}
 
             <div>
               <label
                 htmlFor="new-project-name"
-                className="block text-xs font-medium text-ink-secondary"
+                className="block text-[13px] font-medium text-slate-200"
               >
                 Project name
               </label>
@@ -751,55 +826,113 @@ export function ProjectsPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Atlas API"
-                className={`mt-2 ${DS_INPUT} disabled:opacity-50`}
+                className={`mt-2 ${MODAL_INPUT}`}
               />
             </div>
 
             <div>
-              <label
-                htmlFor="new-project-repo"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                GitHub repository URL{" "}
-                <span className="font-normal text-ink-muted">(optional)</span>
-              </label>
-              <input
-                id="new-project-repo"
-                type="url"
-                disabled={busy}
-                value={repoUrl}
-                onChange={(e) => setRepoUrl(e.target.value)}
-                placeholder="https://github.com/org/repo"
-                className={`mt-2 ${DS_INPUT} font-mono text-xs disabled:opacity-50`}
-              />
-              <p className="mt-2 text-xs text-ink-muted">
-                Leave blank to use Chronodoc with Markdown imports only
-              </p>
+              <span className="block text-[13px] font-medium text-slate-200">
+                Project slot
+              </span>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {([0, 1] as const).map((slotIdx) => {
+                  const occupant = slottedProjects[slotIdx];
+                  const isOccupied = occupant !== null;
+                  const isSelected = selectedSlot === slotIdx && !isOccupied;
+
+                  return (
+                    <button
+                      key={slotIdx}
+                      type="button"
+                      disabled={busy || isOccupied}
+                      aria-pressed={isSelected}
+                      onClick={() => setSelectedSlot(slotIdx)}
+                      className={`flex min-w-0 flex-col items-start rounded-xl border px-3.5 py-2.5 text-left transition-[background-color,border-color,color] duration-[150ms] ease-signature focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 ${
+                        isOccupied
+                          ? "cursor-not-allowed border-white/[0.06] bg-white/[0.02] text-slate-500 opacity-45"
+                          : isSelected
+                            ? "border-white/30 bg-white/[0.10] text-white"
+                            : "border-white/[0.10] bg-white/[0.03] text-slate-400 hover:border-white/[0.18] hover:text-slate-200"
+                      }`}
+                    >
+                      <span className="font-mono text-xs font-medium tabular-nums">
+                        Slot {slotIdx + 1}
+                      </span>
+                      <span className="mt-0.5 w-full truncate text-xs text-slate-400">
+                        {isOccupied ? occupant.name : "Available"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="new-project-branch"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Default branch
-              </label>
-              <input
-                id="new-project-branch"
-                type="text"
-                disabled={busy}
-                value={defaultBranch}
-                onChange={(e) => setDefaultBranch(e.target.value)}
-                placeholder="main"
-                className={`mt-2 ${DS_INPUT} font-mono text-xs disabled:opacity-50`}
-              />
+            <div className="space-y-4 border-t border-white/[0.08] pt-5">
+              <div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <label
+                    htmlFor="new-project-repo"
+                    className="block text-[13px] font-medium text-slate-200"
+                  >
+                    GitHub repository URL
+                  </label>
+                  <span className="text-xs text-slate-500">Optional</span>
+                </div>
+                <input
+                  id="new-project-repo"
+                  type="url"
+                  disabled={busy}
+                  value={repoUrl}
+                  onChange={(e) => setRepoUrl(e.target.value)}
+                  placeholder="https://github.com/org/repo"
+                  className={`mt-2 ${MODAL_INPUT} font-mono text-[13px]`}
+                />
+                <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                  Leave blank to use Chronodoc with Markdown imports only.
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="new-project-branch"
+                  className="block text-[13px] font-medium text-slate-200"
+                >
+                  Default branch
+                </label>
+                <div className="relative mt-2">
+                  <GitBranch
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="new-project-branch"
+                    type="text"
+                    disabled={busy}
+                    value={defaultBranch}
+                    onChange={(e) => setDefaultBranch(e.target.value)}
+                    placeholder="main"
+                    className={`${MODAL_INPUT} pl-9 font-mono text-[13px]`}
+                  />
+                </div>
+              </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-hairline-subtle pt-4">
-              <Button variant="secondary" onClick={closeModal} disabled={busy}>
+            <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] pt-5">
+              <Button
+                variant="secondary"
+                onClick={closeModal}
+                disabled={busy}
+                className="h-10 rounded-xl border-white/[0.10] bg-white/[0.04] px-4 text-sm text-slate-300 hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white"
+              >
                 Cancel
               </Button>
-              <Button type="submit" variant="primary" loading={busy}>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={busy}
+                className="h-10 rounded-xl bg-white px-5 text-sm text-slate-950 hover:bg-slate-100"
+              >
                 {repoUrl.trim() ? "Continue" : "Create project"}
               </Button>
             </div>
