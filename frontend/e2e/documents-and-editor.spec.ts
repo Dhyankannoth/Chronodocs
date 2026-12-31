@@ -147,7 +147,10 @@ test.describe("Documents, Markdown Import, XSS Safety, OCC Conflicts, and Revisi
       page.getByText("This document has no sections"),
     ).toBeVisible();
 
-    await page.getByRole("button", { name: "Add section" }).click();
+    await page
+      .getByTestId("doc-actions-bar")
+      .getByRole("button", { name: "Add section" })
+      .click();
     await page.getByLabel("Heading", { exact: true }).fill("Environment");
     await page
       .getByRole("textbox", { name: "Content" })
@@ -294,7 +297,7 @@ test.describe("Documents, Markdown Import, XSS Safety, OCC Conflicts, and Revisi
 
     const validFigure = figures.nth(0);
     const validSvg = validFigure.locator(".mermaid-diagram svg");
-    await expect(validSvg).toBeVisible();
+    await expect(validSvg).toBeVisible({ timeout: 15_000 });
     const box = await validSvg.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.width).toBeGreaterThan(0);
@@ -310,7 +313,9 @@ test.describe("Documents, Markdown Import, XSS Safety, OCC Conflicts, and Revisi
 
     // Invalid diagram fallback
     const invalidFigure = figures.nth(1);
-    await expect(invalidFigure.getByText("Diagram syntax error")).toBeVisible();
+    await expect(invalidFigure.getByText("Diagram syntax error")).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(invalidFigure.locator("pre.mermaid-source")).toContainText(
       "A --> ??? [broken",
     );

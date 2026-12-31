@@ -2,14 +2,6 @@ import { useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle,
-  ArrowUpRight,
-  Check,
-  GitCommitHorizontal,
-  GitPullRequestDraft,
-  X,
-} from "lucide-react";
-import {
   ApiError,
   approvePendingUpdate,
   listPendingUpdates,
@@ -22,15 +14,7 @@ import type {
   PendingUpdateStatus,
   ProjectOut,
 } from "../../api/types";
-import {
-  AlertBanner,
-  Badge,
-  Button,
-  DS_CARD,
-  EmptyState,
-  Spinner,
-  SyncModeDot,
-} from "../../components/ui";
+import { AlertBanner, Button, Spinner } from "../../components/ui";
 import {
   canEdit,
   formatDateTime,
@@ -49,14 +33,18 @@ const STATUS_TABS: { value: FilterStatus; label: string }[] = [
   { value: "all", label: "All" },
 ];
 
-const STATUS_TONE: Record<
-  PendingUpdateStatus,
-  "teal" | "green" | "red" | "neutral"
-> = {
-  pending: "teal",
-  approved: "green",
-  rejected: "red",
-  superseded: "neutral",
+const STATUS_DOT: Record<PendingUpdateStatus, string> = {
+  pending: "bg-sky-400",
+  approved: "bg-emerald-400",
+  rejected: "bg-rose-400",
+  superseded: "bg-slate-500",
+};
+
+const STATUS_TEXT: Record<PendingUpdateStatus, string> = {
+  pending: "text-sky-300",
+  approved: "text-emerald-300",
+  rejected: "text-rose-300",
+  superseded: "text-slate-400",
 };
 
 const STATUS_LABEL: Record<PendingUpdateStatus, string> = {
@@ -194,87 +182,139 @@ export function PendingUpdatesPage() {
   const updates = updatesQuery.data ?? [];
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 md:px-10">
-      <div className="flex flex-col gap-1">
-        <p className="text-[11px] font-normal uppercase tracking-[0.22em] text-ink-muted">
-          Review Queue
-        </p>
-        <h1 className="mt-1 text-[32px] leading-[1.1] font-medium tracking-[-0.045em] text-ink-display">
+    <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8">
+      <div className="border-b border-hairline pb-8">
+        <h1 className="text-[36px] leading-[1.1] font-medium tracking-[-0.04em] text-ink-display">
           Pending updates
         </h1>
-        <p className="text-[13px] text-ink-secondary">
+        <p className="mt-2 text-sm text-slate-300">
           Review proposed documentation changes from commits and section
-          regenerations before applying them.
+          regenerations before applying them
         </p>
       </div>
 
-      <div
-        role="tablist"
-        aria-label="Filter updates by status"
-        className="mt-6 flex gap-1 overflow-x-auto border-b border-hairline"
-      >
-        {STATUS_TABS.map((tab) => {
-          const active = status === tab.value;
-          return (
-            <button
-              key={tab.value}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => {
-                setStatus(tab.value);
-                setNotice(null);
-              }}
-              className={`-mb-px border-b-2 px-3 py-2 text-[13px] whitespace-nowrap transition-[border-color,color] duration-[140ms] ease-signature focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-[-2px] ${
-                active
-                  ? "border-accent-teal-solid font-medium text-ink-display"
-                  : "border-transparent text-ink-secondary hover:border-hairline-strong hover:text-ink-display"
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+        <div
+          role="tablist"
+          aria-label="Filter updates by status"
+          className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-[10px] border border-white/[0.09] bg-[rgba(7,12,24,0.58)] p-1 backdrop-blur-xl"
+        >
+          {STATUS_TABS.map((tab) => {
+            const active = status === tab.value;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setStatus(tab.value);
+                  setNotice(null);
+                }}
+                className={`h-8 rounded-[6px] px-3 text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-[150ms] ease-signature focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 ${
+                  active
+                    ? "bg-white/[0.11] text-white"
+                    : "text-slate-400 hover:bg-white/[0.04] hover:text-slate-200"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {!updatesQuery.isLoading && !updatesQuery.isError && (
+          <span className="font-mono text-xs text-slate-400 tabular-nums">
+            {updates.length} {updates.length === 1 ? "update" : "updates"}
+          </span>
+        )}
       </div>
 
       {notice && (
         <AlertBanner
           tone="success"
           onDismiss={() => setNotice(null)}
-          className="mt-4"
+          className="mt-6"
         >
           {notice}
         </AlertBanner>
       )}
 
-      <div className="mt-5">
+      <div className="mt-6">
         {updatesQuery.isLoading ? (
-          <Spinner label="Loading updates" />
+          <div className="usage-bento-card p-8">
+            <Spinner label="Loading updates" />
+          </div>
         ) : updatesQuery.isError ? (
           <AlertBanner tone="error" title="Could not load updates">
             {updatesQuery.error.message}
           </AlertBanner>
         ) : updates.length === 0 ? (
-          <EmptyState
-            icon={<GitPullRequestDraft className="h-8 w-8" strokeWidth={1.5} />}
-            title={
-              status === "pending"
-                ? "No pending updates"
-                : status === "all"
-                  ? "No updates yet"
-                  : `No ${status} updates`
-            }
-            description={
-              status === "pending"
-                ? "When repository pushes or section regenerations propose edits, they will appear here for review."
-                : "Try switching status tabs to inspect other update history."
-            }
-          />
+          <div className="usage-bento-card grid grid-cols-1 divide-y divide-white/[0.08] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+            <div className="flex flex-col justify-between gap-6 p-6 sm:p-8 lg:col-span-8">
+              <div>
+                <div className="inline-flex items-center gap-2 font-mono text-xs text-slate-400">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-slate-500"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {status === "all" ? "All statuses" : STATUS_LABEL[status]}
+                  </span>
+                </div>
+                <h2 className="mt-4 text-lg font-medium tracking-[-0.02em] text-white">
+                  {status === "pending"
+                    ? "No pending updates"
+                    : status === "all"
+                      ? "No updates yet"
+                      : `No ${status} updates`}
+                </h2>
+                <p className="mt-2 max-w-lg text-sm leading-6 text-slate-400">
+                  {status === "pending"
+                    ? "When repository pushes or section regenerations propose edits, they will appear here for review"
+                    : "Switch status tabs above to inspect other update history"}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-6 sm:p-8 lg:col-span-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-medium text-slate-300">
+                  Review queue
+                </span>
+                <span className="font-mono text-xs text-slate-400 tabular-nums">
+                  0 updates
+                </span>
+              </div>
+              <dl className="mt-4 space-y-3 border-t border-white/[0.08] pt-4 text-xs tabular-nums">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-slate-400">Active filter</dt>
+                  <dd className="font-mono text-slate-200">
+                    {status === "all" ? "All" : STATUS_LABEL[status]}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-slate-400">Sources</dt>
+                  <dd className="font-mono text-slate-400">
+                    Commits, regenerations
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-slate-400">Approval</dt>
+                  <dd className="font-mono text-slate-400">
+                    {editable ? "Required before publish" : "Read-only access"}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-6">
             {updates.map((update) => {
               const versionMismatch =
                 update.base_version !== update.current_version;
+              const statusText = STATUS_TEXT[update.status];
+              const statusDot = STATUS_DOT[update.status];
               const cardError = cardErrors[update.id];
               const isBusy = activeAction?.id === update.id;
               const isApproving = isBusy && activeAction?.kind === "approve";
@@ -284,56 +324,65 @@ export function PendingUpdatesPage() {
               return (
                 <article
                   key={update.id}
-                  className={`min-w-0 ${DS_CARD} p-4 sm:p-5`}
+                  className="usage-bento-card min-w-0 overflow-hidden"
                 >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex flex-col gap-4 border-b border-white/[0.08] px-6 py-5 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                         <Link
                           to={`/projects/${project.id}/docs/${update.document_id}#section-${update.section_id}`}
-                          className="inline-flex min-w-0 items-center gap-1 rounded-ui-sm text-[15px] font-medium tracking-[-0.02em] text-ink-display transition-colors hover:text-ink-link focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
+                          className="min-w-0 truncate rounded-ui-sm text-base font-medium text-white underline-offset-4 transition-colors duration-[150ms] hover:text-sky-300 hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
                         >
-                          <span className="truncate">
-                            {update.section_heading}
-                          </span>
-                          <ArrowUpRight
-                            className="h-3.5 w-3.5 shrink-0 text-ink-muted"
-                            strokeWidth={1.5}
+                          {update.section_heading}
+                        </Link>
+                        <span
+                          className="hidden h-3 w-px bg-white/10 sm:inline-block"
+                          aria-hidden="true"
+                        />
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-1.5 font-mono text-xs ${statusText}`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${statusDot}`}
                             aria-hidden="true"
                           />
-                        </Link>
-                        <Badge tone={STATUS_TONE[update.status]}>
-                          {STATUS_LABEL[update.status]}
-                        </Badge>
+                          <span>{STATUS_LABEL[update.status]}</span>
+                        </span>
                         {versionMismatch && (
-                          <Badge tone="amber">
-                            <AlertTriangle
-                              className="h-3 w-3"
-                              strokeWidth={1.5}
+                          <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-amber-400/20 bg-amber-400/[0.07] px-2 py-0.5 font-mono text-xs text-amber-300 tabular-nums">
+                            <span
+                              className="h-1.5 w-1.5 rounded-full bg-amber-400"
                               aria-hidden="true"
                             />
-                            <span className="font-mono tabular-nums">
+                            <span>
                               Base v{update.base_version} vs current v
                               {update.current_version}
                             </span>
-                          </Badge>
+                          </span>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
-                        <SyncModeDot mode={update.sync_mode} />
-                        <span
-                          className="inline-flex items-center gap-1 font-mono text-ink-secondary tabular-nums"
-                          title={update.commit_sha}
-                        >
-                          <GitCommitHorizontal
-                            className="h-3.5 w-3.5 text-ink-muted"
-                            strokeWidth={1.5}
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-400 tabular-nums">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-slate-300 whitespace-nowrap">
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              update.sync_mode === "auto"
+                                ? "bg-sky-400"
+                                : "bg-slate-500"
+                            }`}
                             aria-hidden="true"
                           />
+                          {update.sync_mode === "auto"
+                            ? "Auto-synced"
+                            : "Manual"}
+                        </span>
+                        <span
+                          className="font-mono text-slate-300"
+                          title={update.commit_sha}
+                        >
                           {formatShortSha(update.commit_sha)}
                         </span>
-                        <span className="font-mono tabular-nums">
+                        <span className="font-mono">
                           Base v{update.base_version} · Current v
                           {update.current_version}
                         </span>
@@ -348,34 +397,32 @@ export function PendingUpdatesPage() {
 
                     {editable && update.status === "pending" && (
                       <div className="flex shrink-0 items-center gap-2">
-                        <Button
-                          variant="teal"
-                          size="sm"
-                          loading={isApproving}
+                        <button
+                          type="button"
                           disabled={isBusy}
+                          aria-busy={isApproving || undefined}
                           onClick={() =>
                             approveMutation.mutate({ update, force: false })
                           }
+                          className="inline-flex h-8 items-center justify-center rounded-[8px] bg-white px-3.5 text-xs font-medium text-slate-950 whitespace-nowrap transition-[background-color,transform,opacity] duration-[150ms] ease-signature hover:bg-slate-200 active:scale-[0.98] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
                         >
-                          <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
                           Approve
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          loading={isRejecting}
+                        </button>
+                        <button
+                          type="button"
                           disabled={isBusy}
+                          aria-busy={isRejecting || undefined}
                           onClick={() => rejectMutation.mutate(update)}
+                          className="inline-flex h-8 items-center justify-center rounded-[8px] border border-white/15 bg-white/[0.04] px-3.5 text-xs font-medium text-slate-200 whitespace-nowrap transition-[background-color,border-color,color,transform,opacity] duration-[150ms] ease-signature hover:border-white/25 hover:bg-white/[0.09] hover:text-white active:scale-[0.98] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
                         >
-                          <X className="h-3.5 w-3.5" strokeWidth={1.5} />
                           Reject
-                        </Button>
+                        </button>
                       </div>
                     )}
                   </div>
 
-                  {cardError && (
-                    <div className="mt-4">
+                  <div className="space-y-4 p-6">
+                    {cardError && (
                       <AlertBanner
                         tone={cardError.isConflict ? "warning" : "error"}
                         title={
@@ -388,12 +435,12 @@ export function PendingUpdatesPage() {
                         <p>{cardError.message}</p>
                         {cardError.isConflict &&
                           cardError.conflict?.current_content && (
-                            <div className="mt-2.5 overflow-hidden rounded-ui-sm border border-status-warning-border bg-layer-1">
-                              <div className="border-b border-status-warning-border bg-status-warning-bg px-2.5 py-1 font-mono text-xs font-medium text-status-warning-fg tabular-nums">
+                            <div className="mt-3 overflow-hidden rounded-[8px] border border-status-warning-border bg-black/40">
+                              <div className="border-b border-status-warning-border bg-status-warning-bg px-3 py-2 font-mono text-xs font-medium text-status-warning-fg tabular-nums">
                                 Current section content (v
                                 {cardError.conflict.current_version})
                               </div>
-                              <pre className="overflow-x-auto px-2.5 py-2 font-mono text-xs leading-5 text-ink-body whitespace-pre">
+                              <pre className="overflow-x-auto px-3 py-2 font-mono text-xs leading-5 text-slate-200 whitespace-pre">
                                 {cardError.conflict.current_content}
                               </pre>
                             </div>
@@ -414,34 +461,33 @@ export function PendingUpdatesPage() {
                             >
                               Force approve
                             </Button>
-                            <span className="text-xs text-ink-body">
+                            <span className="text-xs text-slate-300">
                               Overwrites the current section version with this
-                              proposal.
+                              proposal
                             </span>
                           </div>
                         )}
                       </AlertBanner>
-                    </div>
-                  )}
+                    )}
 
-                  <div className="mt-4">
                     <DiffViewer
                       oldText={update.current_content}
                       newText={update.proposed_content}
                     />
-                  </div>
 
-                  {update.reviewed_at && (
-                    <p className="mt-3 text-xs text-ink-muted">
-                      Reviewed{" "}
-                      <time
-                        dateTime={update.reviewed_at}
-                        title={formatDateTime(update.reviewed_at)}
-                      >
-                        {formatDateTime(update.reviewed_at)}
-                      </time>
-                    </p>
-                  )}
+                    {update.reviewed_at && (
+                      <p className="border-t border-white/[0.08] pt-3 text-xs text-slate-400 tabular-nums">
+                        Reviewed{" "}
+                        <time
+                          dateTime={update.reviewed_at}
+                          title={formatDateTime(update.reviewed_at)}
+                          className="text-slate-300"
+                        >
+                          {formatDateTime(update.reviewed_at)}
+                        </time>
+                      </p>
+                    )}
+                  </div>
                 </article>
               );
             })}

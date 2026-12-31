@@ -154,7 +154,7 @@ export function AlertBanner({
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
-      className={`flex items-start gap-2.5 rounded-ui-md border px-3.5 py-2.5 text-[13px] ${box} ${className}`}
+      className={`flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] ${box} ${className}`}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
       <div className="min-w-0 flex-1">
@@ -168,7 +168,7 @@ export function AlertBanner({
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss message"
-          className="rounded-ui-sm p-0.5 opacity-80 transition-opacity duration-[140ms] hover:opacity-100 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
+          className="rounded-lg p-0.5 opacity-80 transition-opacity duration-[140ms] hover:opacity-100 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
         >
           <X className="h-3.5 w-3.5" strokeWidth={1.5} />
         </button>
@@ -205,7 +205,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-[5px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -215,18 +215,18 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-ui-lg border border-hairline-strong bg-layer-3 p-6 text-ink-body`}
+        className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-[20px] border border-white/[0.11] bg-[#070c18]/92 p-7 text-ink-body shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_28px_70px_-18px_rgba(0,0,0,0.9)] backdrop-blur-2xl sm:p-8`}
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2
               id="modal-title"
-              className="text-[15px] font-medium tracking-[-0.02em] text-ink-display"
+              className="text-[20px] leading-snug font-medium tracking-[-0.03em] text-white"
             >
               {title}
             </h2>
             {description && (
-              <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
+              <p className="mt-1.5 text-[13px] leading-relaxed text-slate-400">
                 {description}
               </p>
             )}
@@ -235,12 +235,12 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-ui-sm p-1 text-ink-muted transition-colors duration-[140ms] hover:bg-layer-4 hover:text-ink-display focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors duration-[150ms] ease-signature hover:bg-white/[0.06] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
-        <div className="mt-5">{children}</div>
+        <div className="mt-6">{children}</div>
       </div>
     </div>
   );

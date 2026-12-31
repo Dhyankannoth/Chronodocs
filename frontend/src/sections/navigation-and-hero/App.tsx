@@ -9,8 +9,8 @@ import {
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { ChronodocMark } from "../../components/ChronodocMark";
-import repoPreview from "./assets/chronodoc-repo.svg";
-import workspacePreview from "./assets/chronodoc-workspace.svg";
+import usagePreview from "./assets/chronodoc-usage.png";
+import docsPreview from "./assets/chronodoc-docs.png";
 import "./style.css";
 
 const REPO_URL = "https://github.com/Dhyankannoth/Chronodocs";
@@ -400,8 +400,7 @@ export default function App() {
       >
         <div className="nav-bar">
           <RouterLink className="brand" to="/" aria-label="Chronodoc Home">
-            <ChronodocMark />
-            <span>Chronodoc</span>
+            <ChronodocMark alt="" />
           </RouterLink>
 
           <nav aria-label="Main navigation">
@@ -628,14 +627,14 @@ export default function App() {
           <div className="media-stack">
             <div className="media-panel media-one">
               <img
-                src={workspacePreview}
-                alt="Chronodoc documentation workspace and reviewable diff preview"
+                src={usagePreview}
+                alt="ChronoDocs usage dashboard with sidebar and 3D token breakdown"
               />
             </div>
             <div className="media-panel media-two">
               <img
-                src={repoPreview}
-                alt="GitHub repository and webhook diff sync configuration"
+                src={docsPreview}
+                alt="ChronoDocs document viewer with folder sidebar and code-synced documentation"
               />
             </div>
           </div>

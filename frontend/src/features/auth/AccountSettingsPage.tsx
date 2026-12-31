@@ -101,7 +101,7 @@ export function AccountSettingsPage() {
               <div>
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="text-base font-medium text-white">Profile</h2>
-                  <span className="usage-bento-pill inline-flex shrink-0 items-center rounded-full px-3 py-1 font-mono text-xs text-slate-300 tabular-nums">
+                  <span className="shrink-0 font-mono text-xs text-slate-400 tabular-nums">
                     {linkedCount} {linkedCount === 1 ? "provider" : "providers"}
                   </span>
                 </div>
@@ -125,28 +125,22 @@ export function AccountSettingsPage() {
                 <span className="text-xs text-slate-400">
                   Linked sign-in methods
                 </span>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-3">
                   {user.linked_providers.length > 0 ? (
                     user.linked_providers.map((provider) => (
                       <span
                         key={provider}
-                        className="usage-bento-pill inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-xs text-sky-200"
+                        className="font-mono text-xs text-slate-200"
                       >
-                        <span
-                          className="h-1.5 w-1.5 rounded-full bg-sky-400"
-                          aria-hidden="true"
-                        />
-                        <span>
-                          {isValidProvider(provider.toLowerCase())
-                            ? providerLabel(
-                                provider.toLowerCase() as OAuthProviderName,
-                              )
-                            : provider}
-                        </span>
+                        {isValidProvider(provider.toLowerCase())
+                          ? providerLabel(
+                              provider.toLowerCase() as OAuthProviderName,
+                            )
+                          : provider}
                       </span>
                     ))
                   ) : (
-                    <span className="usage-bento-pill inline-flex items-center rounded-full px-3 py-1 font-mono text-xs text-slate-400">
+                    <span className="font-mono text-xs text-slate-400">
                       No providers linked
                     </span>
                   )}
@@ -162,12 +156,8 @@ export function AccountSettingsPage() {
                   <h2 className="text-base font-medium text-white">
                     Token balance
                   </h2>
-                  <span className="usage-bento-pill inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1 font-mono text-xs text-sky-200">
-                    <span
-                      className="h-1.5 w-1.5 rounded-full bg-sky-400"
-                      aria-hidden="true"
-                    />
-                    <span>Available</span>
+                  <span className="shrink-0 font-mono text-xs text-slate-400">
+                    Available
                   </span>
                 </div>
 
@@ -240,12 +230,8 @@ export function AccountSettingsPage() {
                         </div>
                       </div>
                       {isLinked ? (
-                        <span className="usage-bento-pill inline-flex shrink-0 items-center gap-2 self-start rounded-full px-3 py-1 font-mono text-xs text-sky-200 sm:self-auto">
-                          <span
-                            className="h-1.5 w-1.5 rounded-full bg-sky-400"
-                            aria-hidden="true"
-                          />
-                          <span>Connected</span>
+                        <span className="shrink-0 font-mono text-xs text-slate-300">
+                          Connected
                         </span>
                       ) : (
                         <a
@@ -272,12 +258,8 @@ export function AccountSettingsPage() {
               <div>
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="text-base font-medium text-white">Session</h2>
-                  <span className="usage-bento-pill inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1 font-mono text-xs text-slate-200">
-                    <span
-                      className="h-1.5 w-1.5 rounded-full bg-sky-400"
-                      aria-hidden="true"
-                    />
-                    <span>Active</span>
+                  <span className="shrink-0 font-mono text-xs text-slate-400">
+                    Active
                   </span>
                 </div>
                 <p className="mt-3 text-xs leading-5 text-slate-400">

@@ -230,7 +230,7 @@ function DocsCodeBlock({
 
   return (
     <div
-      className="docs-codeblock group relative my-6 overflow-hidden rounded-[4px] border border-[#222222] bg-[#121212]"
+      className="docs-codeblock group relative my-6 overflow-hidden rounded-[4px] border border-[var(--doc-code-border,#222222)] bg-[var(--doc-code-bg,#121212)]"
       data-language={language || undefined}
     >
       <button
@@ -246,17 +246,17 @@ function DocsCodeBlock({
         )}
       </button>
 
-      <pre className="!m-0 !border-0 !bg-transparent !p-0 overflow-x-auto">
-        <div className="flex min-w-0">
+      <pre className="!m-0 !border-0 !bg-transparent !p-0 overflow-x-auto !text-[13.5px] !leading-[1.7]">
+        <div className="flex min-w-0 py-5 pr-6">
           <div
             aria-hidden="true"
-            className="select-none py-5 pl-4 pr-5 text-right font-mono text-[13px] leading-[1.7] text-[#525252] tabular-nums"
+            className="select-none pl-4 pr-5 text-right font-mono text-[13.5px] leading-[1.7] text-[#525252] tabular-nums"
           >
             {lines.map((_, idx) => (
               <div key={idx}>{idx + 1}</div>
             ))}
           </div>
-          <code className="block min-w-0 flex-1 py-5 pr-6 font-mono text-[13.5px] leading-[1.7] text-[#e5e5e5]">
+          <code className="block min-w-0 flex-1 font-mono text-[13.5px] leading-[1.7] text-[#e5e5e5]">
             {lines.map((line, idx) => (
               <Fragment key={idx}>
                 {tokenizeCodeLine(line, idx)}

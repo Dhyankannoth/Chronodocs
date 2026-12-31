@@ -446,4 +446,187 @@ describe("DocumentsWorkspace", () => {
     expect(within(actionsBar).getByRole("button", { name: "Regenerate Rate limits" })).toBeInTheDocument();
     expect(within(actionsBar).getByRole("button", { name: "Toggle sync mode for Rate limits" })).toBeInTheDocument();
   });
+
+  it("opens the Options popup on hover and click and closes on Escape", async () => {
+    const user = userEvent.setup();
+    renderWorkspace();
+    await screen.findByRole("heading", { level: 1, name: "API Reference" });
+
+    const optionsButton = screen.getByRole("button", { name: "Options" });
+    const actionsBar = screen.getByTestId("doc-actions-bar");
+    const popup = screen.getByTestId("doc-options-popup");
+
+    expect(optionsButton).toHaveAttribute("aria-expanded", "false");
+    expect(popup).toHaveClass("opacity-0");
+
+    // Hover opens popup
+    fireEvent.mouseEnter(actionsBar);
+    expect(optionsButton).toHaveAttribute("aria-expanded", "true");
+    expect(popup).toHaveClass("opacity-100");
+
+    // Escape closes popup
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(optionsButton).toHaveAttribute("aria-expanded", "false");
+    expect(popup).toHaveClass("opacity-0");
+
+    // Click toggles popup open
+    await user.click(optionsButton);
+    expect(optionsButton).toHaveAttribute("aria-expanded", "true");
+    expect(popup).toHaveClass("opacity-100");
+  });
+
+  it("switches document reading theme presets and persists selection to localStorage", async () => {
+    const user = userEvent.setup();
+    window.localStorage.removeItem("chronodoc.docs.theme");
+
+    renderWorkspace();
+    await screen.findByRole("heading", { level: 1, name: "API Reference" });
+
+    const surface = screen.getByTestId("doc-viewer-surface");
+    expect(surface).toHaveAttribute("data-doc-theme", "obsidian");
+
+    const themeButton = screen.getByRole("button", { name: "Reading theme" });
+    await user.click(themeButton);
+
+    const midnightItem = screen.getByRole("menuitemradio", { name: /Midnight/i });
+    await user.click(midnightItem);
+    expect(surface).toHaveAttribute("data-doc-theme", "midnight");
+    expect(window.localStorage.getItem("chronodoc.docs.theme")).toBe("midnight");
+
+    await user.click(themeButton);
+    const paperItem = screen.getByRole("menuitemradio", { name: /Warm Paper/i });
+    await user.click(paperItem);
+    expect(surface).toHaveAttribute("data-doc-theme", "paper");
+
+    await user.click(themeButton);
+    const nordItem = screen.getByRole("menuitemradio", { name: /Nordic/i });
+    await user.click(nordItem);
+    expect(surface).toHaveAttribute("data-doc-theme", "nord");
+
+    await user.click(themeButton);
+    const sepiaItem = screen.getByRole("menuitemradio", { name: /Sepia/i });
+    await user.click(sepiaItem);
+    expect(surface).toHaveAttribute("data-doc-theme", "sepia");
+
+    window.localStorage.removeItem("chronodoc.docs.theme");
+  });
+
+  it("syncs document rail theme, renders nested collapsible folders in order, and tracks active section on scroll", async () => {
+    const user = userEvent.setup();
+    window.localStorage.removeItem("chronodoc.docs.theme");
+
+    const nestedDocs = [
+      {
+        id: "doc-f10",
+        title: "Docs / Features / 10 Scale",
+        slug: "docs-features-10-scale",
+        created_at: "2026-12-02T12:00:00Z",
+      },
+      {
+        id: TEST_DOC_ID,
+        title: "Docs / Features / README",
+        slug: "docs-features-readme",
+        created_at: "2026-12-02T12:00:00Z",
+      },
+      {
+        id: "doc-adr-deep",
+        title: "Docs / Adr / Deep / 01 Auth Decision",
+        slug: "docs-adr-deep-01-auth-decision",
+        created_at: "2026-12-02T12:00:00Z",
+      },
+    ];
+
+    server.use(
+      http.get(`${API_URL}/projects/:projectId/documents`, () =>
+        HttpResponse.json(nestedDocs),
+      ),
+    );
+
+    renderWorkspace({ initialEntry: `/projects/${TEST_PROJECT_ID}/docs/${TEST_DOC_ID}` });
+    await screen.findByRole("heading", { level: 1, name: "API Reference" });
+
+    const rail = screen.getByTestId("doc-rail");
+    const surface = screen.getByTestId("doc-viewer-surface");
+    expect(rail).toHaveAttribute("data-doc-theme", "obsidian");
+
+    // Theme changes sync to the rail as well
+    await user.click(screen.getByRole("button", { name: "Reading theme" }));
+    await user.click(screen.getByRole("menuitemradio", { name: /Midnight/i }));
+    expect(surface).toHaveAttribute("data-doc-theme", "midnight");
+    expect(rail).toHaveAttribute("data-doc-theme", "midnight");
+
+    await user.click(screen.getByRole("button", { name: "Reading theme" }));
+    await user.click(screen.getByRole("menuitemradio", { name: /Warm Paper/i }));
+    expect(surface).toHaveAttribute("data-doc-theme", "paper");
+    expect(rail).toHaveAttribute("data-doc-theme", "paper");
+
+    // Nested folders render in order with leaf file names
+    const links = within(rail).getAllByRole("link");
+    expect(links.map((el) => el.textContent?.trim())).toEqual([
+      "01 Auth Decision",
+      "README",
+      "10 Scale",
+    ]);
+
+    // Collapsing a folder hides its descendants
+    const adrToggle = within(rail).getByRole("button", { name: /^Adr/i });
+    await user.click(adrToggle);
+    expect(adrToggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(rail).queryByRole("link", { name: "01 Auth Decision" })).not.toBeInTheDocument();
+
+    // Expanding brings it back
+    await user.click(adrToggle);
+    expect(adrToggle).toHaveAttribute("aria-expanded", "true");
+    expect(within(rail).getByRole("link", { name: "01 Auth Decision" })).toBeInTheDocument();
+
+    // Scrollspy updates the active section in the rail and Options selector
+    const sec1El = document.getElementById(`section-${TEST_SECTION_1.id}`)!;
+    const sec2El = document.getElementById(`section-${TEST_SECTION_2.id}`)!;
+    const rectSpy1 = vi.spyOn(sec1El, "getBoundingClientRect").mockReturnValue({
+      top: -260,
+      bottom: -40,
+      left: 0,
+      right: 800,
+      width: 800,
+      height: 220,
+      x: 0,
+      y: -260,
+      toJSON: () => ({}),
+    });
+    const rectSpy2 = vi.spyOn(sec2El, "getBoundingClientRect").mockReturnValue({
+      top: 90,
+      bottom: 400,
+      left: 0,
+      right: 800,
+      width: 800,
+      height: 310,
+      x: 0,
+      y: 90,
+      toJSON: () => ({}),
+    });
+
+    const origScrollY = window.scrollY;
+    Object.defineProperty(window, "scrollY", { value: 300, configurable: true });
+    const rafSpy = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((cb) => {
+        cb(0);
+        return 1;
+      });
+
+    fireEvent.scroll(window);
+
+    await waitFor(() => {
+      expect(
+        within(rail).getByRole("button", { name: "Rate limits" }),
+      ).toHaveAttribute("aria-current", "location");
+    });
+    expect(screen.getByLabelText("Target section")).toHaveValue(TEST_SECTION_2.id);
+
+    rafSpy.mockRestore();
+    rectSpy1.mockRestore();
+    rectSpy2.mockRestore();
+    Object.defineProperty(window, "scrollY", { value: origScrollY, configurable: true });
+    window.localStorage.removeItem("chronodoc.docs.theme");
+  });
 });

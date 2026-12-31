@@ -3,12 +3,11 @@ import { useNavigate, useOutletContext } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRightLeft,
+  Loader2,
   Lock,
   LogOut,
-  ShieldAlert,
   Trash2,
   UserMinus,
-  Users,
 } from "lucide-react";
 import {
   ApiError,
@@ -49,14 +48,22 @@ import {
 } from "../../lib/rbac";
 import {
   AlertBanner,
-  Badge,
   Button,
-  DS_CARD,
-  DS_INPUT,
-  DS_SELECT,
   Modal,
   Spinner,
 } from "../../components/ui";
+
+const BENTO_INPUT =
+  "mt-2 h-9 w-full rounded-xl border border-white/[0.12] bg-black/35 px-3 text-sm text-white placeholder:text-slate-500 transition-[border-color,background-color] duration-[150ms] ease-signature hover:border-white/[0.22] focus:border-sky-400/50 focus:outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+
+const BENTO_BTN_PRIMARY =
+  "inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-white px-4 text-xs font-medium text-slate-950 whitespace-nowrap transition-[background-color,opacity] duration-[150ms] ease-signature hover:bg-slate-200 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45";
+
+const BENTO_BTN_SECONDARY =
+  "inline-flex h-9 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-medium text-white whitespace-nowrap transition-[background-color,border-color,color,opacity] duration-[150ms] ease-signature hover:border-white/25 hover:bg-white/[0.12] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45";
+
+const BENTO_BTN_DANGER =
+  "inline-flex h-9 items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/15 px-4 text-xs font-medium text-rose-200 whitespace-nowrap transition-[background-color,border-color,color,opacity] duration-[150ms] ease-signature hover:border-rose-400/45 hover:bg-rose-500/25 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45";
 
 function formatProjectError(err: unknown, context: string): string {
   if (err instanceof ApiError) {
@@ -429,193 +436,246 @@ export function ProjectSettingsPage({
   const collaborators = collaboratorsQuery.data ?? [];
   const generalBusy =
     updateProjectMutation.isPending || isInspectingRepo || isFinalizingAttach;
+  const webhookContent = isOwner ? webhookPanel?.(project) : null;
+  const reindexContent = canEditProject ? reindexPanel?.(project) : null;
+  const pairWebhookInTopRow = Boolean(webhookContent);
+  const pairReindexInTopRow = !pairWebhookInTopRow && Boolean(reindexContent);
+  const showBottomReindex = pairWebhookInTopRow && Boolean(reindexContent);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 md:px-10">
-      <div className="border-b border-hairline pb-5">
-        <p className="text-[11px] font-normal uppercase tracking-[0.22em] text-ink-muted">
-          Configuration
-        </p>
-        <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
-          <h1 className="text-[32px] leading-[1.1] font-medium tracking-[-0.045em] text-ink-display">
+    <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8">
+      <div className="flex flex-col gap-4 border-b border-hairline pb-8 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-[36px] leading-[1.1] font-medium tracking-[-0.04em] text-ink-display">
             Project settings
           </h1>
-          <Badge tone={isOwner ? "green" : "neutral"}>{project.role}</Badge>
+          <p className="mt-2 text-sm text-slate-300">
+            Configure repository connection, collaborators, and synchronization for{" "}
+            <span className="font-medium text-white">{project.name}</span>
+          </p>
         </div>
-        <p className="mt-1 text-[13px] text-ink-secondary">
-          Configure repository connection, collaborators, and synchronization for{" "}
-          <span className="font-medium text-ink-display">{project.name}</span>.
-        </p>
+        <span className="shrink-0 self-start font-mono text-xs text-slate-400 sm:self-auto">
+          {project.role}
+        </span>
       </div>
 
       <div className="mt-8 space-y-6">
-        {/* General Settings */}
-        <section className={DS_CARD}>
-          <div className="border-b border-hairline-subtle px-5 py-4">
-            <h2 className="text-[15px] font-medium tracking-[-0.02em] text-ink-display">
-              General
-            </h2>
-            <p className="mt-0.5 text-xs text-ink-muted">
-              {isOwner
-                ? "Update the project name, repository URL, or default branch."
-                : "Project details can only be modified by the project owner."}
-            </p>
+        {/* Row 1: General + Webhook (owner) or Reindex (editor) */}
+        <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-12">
+          <div
+            className={`min-w-0 ${
+              pairWebhookInTopRow
+                ? "lg:col-span-6"
+                : pairReindexInTopRow
+                  ? "lg:col-span-7"
+                  : "lg:col-span-12"
+            }`}
+          >
+            <section className="usage-bento-card flex h-full min-w-0 flex-col justify-between p-6">
+              <div className="border-b border-white/[0.08] pb-4">
+                <h2 className="text-base font-medium text-white">General</h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  {isOwner
+                    ? "Update the project name, repository URL, or default branch"
+                    : "Project details can only be modified by the project owner"}
+                </p>
+              </div>
+
+              {isOwner ? (
+                <form
+                  onSubmit={handleSaveGeneral}
+                  className="mt-6 flex flex-1 flex-col justify-between space-y-5"
+                >
+                  <div className="space-y-5">
+                    {saveError && (
+                      <AlertBanner
+                        tone="error"
+                        onDismiss={() => setSaveError(null)}
+                      >
+                        {saveError}
+                      </AlertBanner>
+                    )}
+                    {saveSuccess && (
+                      <AlertBanner
+                        tone="success"
+                        onDismiss={() => setSaveSuccess(null)}
+                      >
+                        {saveSuccess}
+                      </AlertBanner>
+                    )}
+
+                    <div>
+                      <label
+                        htmlFor="project-name"
+                        className="block text-xs font-medium text-slate-300"
+                      >
+                        Project name
+                      </label>
+                      <input
+                        id="project-name"
+                        type="text"
+                        required
+                        disabled={generalBusy}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        className={BENTO_INPUT}
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="project-repo-url"
+                        className="block text-xs font-medium text-slate-300"
+                      >
+                        GitHub repository URL
+                      </label>
+                      <input
+                        id="project-repo-url"
+                        type="url"
+                        disabled={generalBusy || hasDocuments}
+                        value={repoUrl}
+                        onChange={(e) => setRepoUrl(e.target.value)}
+                        placeholder="https://github.com/org/repo"
+                        className={`${BENTO_INPUT} font-mono text-xs`}
+                      />
+                      {hasDocuments && (
+                        <p className="mt-2 inline-flex items-center gap-2 text-xs text-slate-400">
+                          <Lock
+                            className="h-4 w-4 shrink-0 text-slate-400"
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                          <span>
+                            Repository URL cannot be attached or changed once documents exist in this project
+                          </span>
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="project-default-branch"
+                        className="block text-xs font-medium text-slate-300"
+                      >
+                        Default branch
+                      </label>
+                      <input
+                        id="project-default-branch"
+                        type="text"
+                        disabled={generalBusy}
+                        value={defaultBranch}
+                        onChange={(e) => setDefaultBranch(e.target.value)}
+                        className={`${BENTO_INPUT} font-mono text-xs sm:max-w-xs`}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end border-t border-white/[0.08] pt-4">
+                    <button
+                      type="submit"
+                      disabled={generalBusy}
+                      aria-busy={generalBusy || undefined}
+                      className={BENTO_BTN_PRIMARY}
+                    >
+                      {generalBusy && (
+                        <Loader2
+                          className="h-4 w-4 animate-spin"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>Save changes</span>
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <dl className="mt-4 divide-y divide-white/[0.08] text-sm">
+                  <div className="flex flex-col gap-1 py-4 first:pt-2 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                    <dt className="text-xs text-slate-400">Project name</dt>
+                    <dd className="text-white">{project.name}</dd>
+                  </div>
+                  <div className="flex flex-col gap-1 py-4 first:pt-2 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                    <dt className="text-xs text-slate-400">Repository URL</dt>
+                    <dd className="font-mono text-xs text-slate-200">
+                      {project.github_repo_url ?? "Markdown only"}
+                    </dd>
+                  </div>
+                  <div className="flex flex-col gap-1 py-4 first:pt-2 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                    <dt className="text-xs text-slate-400">Default branch</dt>
+                    <dd className="font-mono text-xs text-slate-200">
+                      {project.default_branch}
+                    </dd>
+                  </div>
+                  <div className="flex flex-col gap-1 py-4 first:pt-2 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                    <dt className="text-xs text-slate-400">Last synced commit</dt>
+                    <dd className="font-mono text-xs text-slate-200 tabular-nums">
+                      {formatShortSha(project.last_synced_commit_sha)}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+            </section>
           </div>
 
-          {isOwner ? (
-            <form onSubmit={handleSaveGeneral} className="space-y-4 px-5 py-5">
-              {saveError && (
-                <AlertBanner tone="error" onDismiss={() => setSaveError(null)}>
-                  {saveError}
-                </AlertBanner>
-              )}
-              {saveSuccess && (
-                <AlertBanner tone="success" onDismiss={() => setSaveSuccess(null)}>
-                  {saveSuccess}
-                </AlertBanner>
-              )}
-
-              <div>
-                <label
-                  htmlFor="project-name"
-                  className="block text-xs font-medium text-ink-secondary"
-                >
-                  Project name
-                </label>
-                <input
-                  id="project-name"
-                  type="text"
-                  required
-                  disabled={generalBusy}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className={`mt-1.5 max-w-md ${DS_INPUT} disabled:opacity-50`}
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="project-repo-url"
-                  className="block text-xs font-medium text-ink-secondary"
-                >
-                  GitHub repository URL
-                </label>
-                <input
-                  id="project-repo-url"
-                  type="url"
-                  disabled={generalBusy || hasDocuments}
-                  value={repoUrl}
-                  onChange={(e) => setRepoUrl(e.target.value)}
-                  placeholder="https://github.com/org/repo"
-                  className={`mt-1.5 max-w-lg ${DS_INPUT} font-mono text-xs disabled:cursor-not-allowed disabled:opacity-55`}
-                />
-                {hasDocuments && (
-                  <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-ink-muted">
-                    <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                    <span>
-                      Repository URL cannot be attached or changed once documents exist in this project.
-                    </span>
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="project-default-branch"
-                  className="block text-xs font-medium text-ink-secondary"
-                >
-                  Default branch
-                </label>
-                <input
-                  id="project-default-branch"
-                  type="text"
-                  disabled={generalBusy}
-                  value={defaultBranch}
-                  onChange={(e) => setDefaultBranch(e.target.value)}
-                  className={`mt-1.5 max-w-xs ${DS_INPUT} font-mono text-xs disabled:opacity-50`}
-                />
-              </div>
-
-              <div className="flex items-center justify-end border-t border-hairline-subtle pt-4">
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="sm"
-                  loading={generalBusy}
-                >
-                  Save changes
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <dl className="divide-y divide-hairline-subtle px-5 text-[13px]">
-              <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                <dt className="text-xs font-medium text-ink-muted">Project name</dt>
-                <dd className="text-ink-display">{project.name}</dd>
-              </div>
-              <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                <dt className="text-xs font-medium text-ink-muted">Repository URL</dt>
-                <dd className="font-mono text-xs text-ink-body">
-                  {project.github_repo_url ?? "Markdown only"}
-                </dd>
-              </div>
-              <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                <dt className="text-xs font-medium text-ink-muted">Default branch</dt>
-                <dd className="font-mono text-xs text-ink-body">
-                  {project.default_branch}
-                </dd>
-              </div>
-              <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                <dt className="text-xs font-medium text-ink-muted">Last synced commit</dt>
-                <dd className="font-mono text-xs text-ink-body tabular-nums">
-                  {formatShortSha(project.last_synced_commit_sha)}
-                </dd>
-              </div>
-            </dl>
+          {pairWebhookInTopRow && (
+            <div className="min-w-0 lg:col-span-6">{webhookContent}</div>
           )}
-        </section>
+          {pairReindexInTopRow && (
+            <div className="min-w-0 lg:col-span-5">{reindexContent}</div>
+          )}
+        </div>
 
-        {/* Collaborators */}
-        <section className={DS_CARD}>
-          <div className="flex flex-col gap-3 border-b border-hairline-subtle px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        {/* Row 2: Collaborators */}
+        <section className="usage-bento-card min-w-0 overflow-hidden">
+          <div className="flex flex-col gap-3 border-b border-white/[0.08] px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-ink-muted" strokeWidth={1.5} aria-hidden="true" />
-                <h2 className="text-[15px] font-medium tracking-[-0.02em] text-ink-display">
+              <div className="flex items-center gap-3">
+                <h2 className="text-base font-medium text-white">
                   Collaborators
                 </h2>
                 {!collaboratorsQuery.isLoading && (
-                  <span className="rounded-ui-sm border border-hairline bg-layer-4 px-1.5 py-0.5 font-mono text-[11px] font-medium text-ink-secondary tabular-nums">
-                    {collaborators.length}
+                  <span className="font-mono text-xs text-slate-400 tabular-nums">
+                    {collaborators.length}{" "}
+                    {collaborators.length === 1 ? "member" : "members"}
                   </span>
                 )}
               </div>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                Manage who can view, edit, or administer this project.
+              <p className="mt-1 text-xs text-slate-400">
+                Manage who can view, edit, or administer this project
               </p>
             </div>
 
             {canLeave && user && (
-              <Button
-                variant="secondary"
-                size="sm"
+              <button
+                type="button"
                 onClick={() => setLeaveModalOpen(true)}
+                className={BENTO_BTN_SECONDARY}
               >
-                <LogOut className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                <LogOut
+                  className="h-4 w-4"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
                 <span>Leave project</span>
-              </Button>
+              </button>
             )}
           </div>
 
           {(collabError || collabSuccess) && (
-            <div className="px-5 pt-4">
+            <div className="px-6 pt-4">
               {collabError && (
-                <AlertBanner tone="error" onDismiss={() => setCollabError(null)}>
+                <AlertBanner
+                  tone="error"
+                  onDismiss={() => setCollabError(null)}
+                >
                   {collabError}
                 </AlertBanner>
               )}
               {collabSuccess && (
-                <AlertBanner tone="success" onDismiss={() => setCollabSuccess(null)}>
+                <AlertBanner
+                  tone="success"
+                  onDismiss={() => setCollabSuccess(null)}
+                >
                   {collabSuccess}
                 </AlertBanner>
               )}
@@ -623,50 +683,54 @@ export function ProjectSettingsPage({
           )}
 
           {collaboratorsQuery.isLoading ? (
-            <Spinner label="Loading collaborators" />
+            <div className="p-6">
+              <Spinner label="Loading collaborators" />
+            </div>
           ) : collaboratorsQuery.isError ? (
-            <div className="p-5">
+            <div className="p-6">
               <AlertBanner tone="error">
                 {collaboratorsQuery.error.message}
               </AlertBanner>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] border-collapse text-left text-[13px]">
+              <table className="w-full min-w-[600px] border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-hairline bg-layer-3 text-[11px] uppercase tracking-[0.14em] text-ink-muted">
-                    <th className="px-5 py-2.5 font-normal">Member</th>
-                    <th className="px-4 py-2.5 font-normal">Role</th>
-                    <th className="px-4 py-2.5 font-normal">Joined</th>
+                  <tr className="border-b border-white/[0.08] bg-white/[0.03] text-xs font-medium text-slate-400">
+                    <th className="px-6 py-3 font-medium">Member</th>
+                    <th className="px-4 py-3 font-medium">Role</th>
+                    <th className="px-4 py-3 font-medium">Joined</th>
                     {isOwner && (
-                      <th className="px-5 py-2.5 text-right font-normal">Actions</th>
+                      <th className="px-6 py-3 text-right font-medium">
+                        Actions
+                      </th>
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-hairline-subtle">
+                <tbody className="divide-y divide-white/[0.08]">
                   {collaborators.map((member) => {
                     const isMemberOwner = member.role === "owner";
                     return (
                       <tr
                         key={member.user_id}
-                        className="transition-colors duration-[140ms] hover:bg-layer-3"
+                        className="transition-colors duration-[150ms] hover:bg-white/[0.03]"
                       >
-                        <td className="px-5 py-3">
+                        <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
-                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-ui-sm border border-hairline bg-layer-4 text-xs font-medium text-ink-display">
+                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-xs font-medium text-white">
                               {getInitials(member.name)}
                             </span>
                             <div className="min-w-0">
-                              <p className="truncate text-[13px] font-medium text-ink-display">
+                              <p className="truncate text-sm font-medium text-white">
                                 {member.name}
                               </p>
-                              <p className="truncate text-xs text-ink-muted">
+                              <p className="truncate text-xs text-slate-400">
                                 {member.email}
                               </p>
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-4">
                           {isOwner && !isMemberOwner ? (
                             <select
                               aria-label={`Role for ${member.name}`}
@@ -678,55 +742,66 @@ export function ProjectSettingsPage({
                                   role: e.target.value as "editor" | "viewer",
                                 })
                               }
-                              className={`h-8 ${DS_SELECT}`}
+                              className="h-8 rounded-xl border border-white/[0.12] bg-black/40 px-2.5 text-xs font-medium text-white transition-[border-color] duration-[150ms] hover:border-white/[0.22] focus:border-sky-400/50 focus:outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 disabled:opacity-50"
                             >
-                              <option value="editor" className="bg-layer-3 text-ink-body">
+                              <option
+                                value="editor"
+                                className="bg-[#0b1324] text-white"
+                              >
                                 editor
                               </option>
-                              <option value="viewer" className="bg-layer-3 text-ink-body">
+                              <option
+                                value="viewer"
+                                className="bg-[#0b1324] text-white"
+                              >
                                 viewer
                               </option>
                             </select>
                           ) : (
-                            <Badge tone={isMemberOwner ? "green" : "neutral"}>
+                            <span
+                              className={`font-mono text-xs ${
+                                isMemberOwner
+                                  ? "text-sky-300"
+                                  : "text-slate-300"
+                              }`}
+                            >
                               {member.role}
-                            </Badge>
+                            </span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-xs text-ink-muted tabular-nums">
+                        <td className="px-4 py-4 text-xs text-slate-400 tabular-nums">
                           {formatRelativeDate(member.joined_at)}
                         </td>
                         {isOwner && (
-                          <td className="px-5 py-3">
+                          <td className="px-6 py-4">
                             {!isMemberOwner && (
-                              <div className="flex items-center justify-end gap-1">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
                                   aria-label={`Transfer ownership to ${member.name}`}
                                   onClick={() => setMemberToPromote(member)}
+                                  className="inline-flex h-8 items-center gap-2 rounded-xl px-3 text-xs font-medium text-slate-300 transition-colors duration-[150ms] hover:bg-white/[0.08] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
                                 >
                                   <ArrowRightLeft
-                                    className="h-3.5 w-3.5"
+                                    className="h-4 w-4"
                                     strokeWidth={1.5}
                                     aria-hidden="true"
                                   />
                                   <span>Transfer ownership</span>
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
+                                </button>
+                                <button
+                                  type="button"
                                   aria-label={`Remove ${member.name}`}
-                                  className="text-status-danger-fg hover:bg-status-danger-bg hover:text-status-danger-fg"
                                   onClick={() => setMemberToRemove(member)}
+                                  className="inline-flex h-8 items-center gap-2 rounded-xl px-3 text-xs font-medium text-rose-300 transition-colors duration-[150ms] hover:bg-rose-500/15 hover:text-rose-200 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2"
                                 >
                                   <UserMinus
-                                    className="h-3.5 w-3.5"
+                                    className="h-4 w-4"
                                     strokeWidth={1.5}
                                     aria-hidden="true"
                                   />
                                   <span>Remove</span>
-                                </Button>
+                                </button>
                               </div>
                             )}
                           </td>
@@ -740,44 +815,57 @@ export function ProjectSettingsPage({
           )}
         </section>
 
-        {/* Webhook panel (Owner only) */}
-        {isOwner && webhookPanel?.(project)}
+        {/* Row 3: Search index + Danger zone */}
+        {(showBottomReindex || isOwner) && (
+          <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-12">
+            {showBottomReindex && (
+              <div className="min-w-0 lg:col-span-6">{reindexContent}</div>
+            )}
 
-        {/* Reindex panel (Owner or Editor) */}
-        {canEditProject && reindexPanel?.(project)}
-
-        {/* Danger zone (Owner only) */}
-        {isOwner && (
-          <section className="rounded-ui-lg border border-status-danger-border bg-status-danger-bg/40">
-            <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <div className="flex items-center gap-2">
-                  <ShieldAlert
-                    className="h-4 w-4 text-status-danger-fg"
-                    strokeWidth={1.5}
-                    aria-hidden="true"
-                  />
-                  <h2 className="text-[15px] font-medium tracking-[-0.02em] text-ink-display">
-                    Danger zone
-                  </h2>
-                </div>
-                <p className="mt-1 text-xs text-ink-secondary">
-                  Permanently delete this project, its documents, and pending updates. Accounts are limited to 2 project deletions per month.
-                </p>
-              </div>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => {
-                  setDeleteError(null);
-                  setDeleteModalOpen(true);
-                }}
+            {isOwner && (
+              <div
+                className={`min-w-0 ${
+                  showBottomReindex ? "lg:col-span-6" : "lg:col-span-12"
+                }`}
               >
-                <Trash2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                <span>Delete project</span>
-              </Button>
-            </div>
-          </section>
+                <section className="usage-bento-card flex h-full min-w-0 flex-col justify-between border-rose-500/25 p-6">
+                  <div>
+                    <div className="flex items-center justify-between gap-3">
+                      <h2 className="text-base font-medium text-white">
+                        Danger zone
+                      </h2>
+                      <span className="shrink-0 font-mono text-xs text-rose-300">
+                        Destructive
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs leading-5 text-slate-400">
+                      Permanently delete this project, its documents, and
+                      pending updates. Accounts are limited to 2 project
+                      deletions per month.
+                    </p>
+                  </div>
+
+                  <div className="mt-6 border-t border-white/[0.08] pt-4">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteError(null);
+                        setDeleteModalOpen(true);
+                      }}
+                      className={BENTO_BTN_DANGER}
+                    >
+                      <Trash2
+                        className="h-4 w-4"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      <span>Delete project</span>
+                    </button>
+                  </div>
+                </section>
+              </div>
+            )}
+          </div>
         )}
       </div>
 

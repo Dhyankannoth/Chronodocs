@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Sparkles } from "lucide-react";
 import { ApiError, triggerGeneration } from "../../api/client";
 import { queryKeys } from "../../api/queryKeys";
 import type { ProjectOut } from "../../api/types";
@@ -130,7 +129,6 @@ export function GenerateDocsButton({ project }: { project: ProjectOut }) {
         loading={mutation.isPending}
         onClick={handleClick}
       >
-        <Sparkles className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         Generate docs
       </Button>
       {errorInfo && (

@@ -54,19 +54,19 @@ export function DiffViewer({
 
   if (oldText === newText) {
     return (
-      <div className="rounded-ui-md border border-hairline-subtle bg-layer-1 px-3 py-2.5 text-xs text-ink-muted">
-        No content differences detected.
+      <div className="rounded-[8px] border border-white/[0.08] bg-black/35 px-4 py-3 text-xs text-slate-400">
+        No content differences detected
       </div>
     );
   }
 
   return (
     <div
-      className="min-w-0 overflow-hidden rounded-ui-md border border-hairline bg-layer-1"
+      className="min-w-0 overflow-hidden rounded-[8px] border border-white/[0.08] bg-black/35"
       aria-label={label}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-hairline-subtle bg-layer-3 px-3 py-1.5 text-xs text-ink-secondary">
-        <span className="font-mono font-medium text-ink-secondary">{label}</span>
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.03] px-4 py-2 text-xs text-slate-300">
+        <span className="font-mono font-medium text-slate-300">{label}</span>
         <span className="flex items-center gap-2 font-mono tabular-nums">
           <span className="text-diff-added-gutter">+{addedCount}</span>
           <span className="text-diff-removed-gutter">-{removedCount}</span>
@@ -82,7 +82,7 @@ export function DiffViewer({
                 ? "bg-diff-added-bg text-diff-added-fg"
                 : line.type === "removed"
                   ? "bg-diff-removed-bg text-diff-removed-fg"
-                  : "bg-layer-1 text-ink-secondary";
+                  : "bg-transparent text-slate-300";
             const gutterClass =
               line.type === "added"
                 ? "text-diff-added-gutter"

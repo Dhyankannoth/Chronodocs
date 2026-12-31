@@ -5,7 +5,7 @@ import type {
   UsageActionGroup,
   UsageActivityPageOut,
 } from "../../api/types";
-import { Button, EmptyState, Spinner } from "../../components/ui";
+import { Button, Spinner } from "../../components/ui";
 import { formatRelativeDate, formatShortSha } from "../../lib/rbac";
 
 const KIND_LABELS: Record<string, string> = {
@@ -16,7 +16,7 @@ const KIND_LABELS: Record<string, string> = {
 };
 
 const FILTER_SELECT_CLASS =
-  "h-8 max-w-full min-w-0 rounded-full border border-white/10 bg-white/[0.05] px-3.5 text-xs font-normal text-slate-200 transition-[background-color,border-color] duration-[150ms] ease-signature hover:border-white/20 hover:bg-white/[0.08] focus:border-blue-400/50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2";
+  "h-8 max-w-full min-w-0 rounded-xl border border-white/10 bg-white/[0.05] px-3.5 text-xs font-normal text-slate-200 transition-[background-color,border-color] duration-[150ms] ease-signature hover:border-white/20 hover:bg-white/[0.08] focus:border-blue-400/50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2";
 
 function actionToneClass(action: string): string {
   const lower = action.toLowerCase();
@@ -128,11 +128,20 @@ export function UsageActivityList({
         </div>
       ) : items.length === 0 ? (
         <div className="p-6">
-          <EmptyState
-            icon={<ReceiptText className="h-5 w-5" strokeWidth={1.5} />}
-            title="No token runs yet"
-            description="Once you generate documentation, refresh a section, or run a webhook sync, every run's exact cost receipt will appear here."
-          />
+          <div className="flex flex-col items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.02] px-6 py-10 text-center">
+            <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-white/[0.05] text-slate-300">
+              <ReceiptText
+                className="h-4 w-4"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+            </div>
+            <h3 className="text-sm font-medium text-white">No token runs yet</h3>
+            <p className="mt-1 max-w-md text-xs leading-5 text-slate-400">
+              Once you generate documentation, refresh a section, or run a webhook
+              sync, every run's exact cost receipt will appear here
+            </p>
+          </div>
         </div>
       ) : (
         <>
@@ -149,7 +158,7 @@ export function UsageActivityList({
                   >
                     <div className="flex min-w-0 items-start gap-3">
                       <span
-                        className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors duration-[150ms] ${
+                        className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-lg transition-colors duration-[150ms] ${
                           isOpen
                             ? "bg-blue-500/20 text-sky-300"
                             : "bg-white/[0.06] text-slate-400"
@@ -246,7 +255,7 @@ export function UsageActivityList({
 
                                 <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
                                   <div
-                                    className="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-500"
+                                    className="h-full rounded-full bg-sky-400"
                                     style={{ width: `${Math.max(share, 2)}%` }}
                                   />
                                 </div>
@@ -291,6 +300,7 @@ export function UsageActivityList({
                   variant="secondary"
                   disabled={offset === 0}
                   onClick={() => onOffsetChange(Math.max(0, offset - limit))}
+                  className="rounded-xl"
                 >
                   Previous
                 </Button>
@@ -299,6 +309,7 @@ export function UsageActivityList({
                   variant="secondary"
                   disabled={!activity?.has_more}
                   onClick={() => onOffsetChange(offset + limit)}
+                  className="rounded-xl"
                 >
                   Next
                 </Button>

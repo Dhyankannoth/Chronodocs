@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { reindexProject } from "../../api/client";
 import type { ProjectOut } from "../../api/types";
-import { AlertBanner, Button, DS_CARD } from "../../components/ui";
+import { AlertBanner } from "../../components/ui";
 import { canEdit } from "../../lib/rbac";
 
 export function ReindexCard({ project }: { project: ProjectOut }) {
@@ -33,54 +33,64 @@ export function ReindexCard({ project }: { project: ProjectOut }) {
   }
 
   return (
-    <section className={`${DS_CARD} p-5`}>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-medium tracking-[-0.02em] text-ink-display">
-            Search index
-          </h2>
-          <p className="mt-1 text-[13px] text-ink-secondary">
-            Rebuild semantic search embeddings across all documentation sections
-            in this project.
-          </p>
+    <section className="usage-bento-card flex h-full min-w-0 flex-col justify-between p-6">
+      <div>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-medium text-white">Search index</h2>
+          <span className="shrink-0 font-mono text-xs text-slate-400">
+            Embeddings
+          </span>
         </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          loading={mutation.isPending}
+        <p className="mt-2 text-xs leading-5 text-slate-400">
+          Rebuild semantic search embeddings across all documentation sections
+          in this project
+        </p>
+
+        {accepted && (
+          <AlertBanner
+            tone="success"
+            onDismiss={() => setAccepted(false)}
+            className="mt-4"
+          >
+            Search reindex queued. Updated results will appear shortly.
+          </AlertBanner>
+        )}
+
+        {errorMsg && (
+          <AlertBanner
+            tone="error"
+            onDismiss={() => setErrorMsg(null)}
+            className="mt-4"
+          >
+            {errorMsg}
+          </AlertBanner>
+        )}
+      </div>
+
+      <div className="mt-6 border-t border-white/[0.08] pt-4">
+        <button
+          type="button"
+          disabled={mutation.isPending}
+          aria-busy={mutation.isPending || undefined}
           onClick={() => mutation.mutate()}
-          className="shrink-0"
+          className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-medium text-white whitespace-nowrap transition-[background-color,border-color,color,opacity] duration-[150ms] ease-signature hover:border-white/25 hover:bg-white/[0.12] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
         >
-          {!mutation.isPending && (
+          {mutation.isPending ? (
+            <Loader2
+              className="h-4 w-4 animate-spin"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+          ) : (
             <RefreshCw
-              className="h-3.5 w-3.5"
+              className="h-4 w-4"
               strokeWidth={1.5}
               aria-hidden="true"
             />
           )}
-          Reindex search
-        </Button>
+          <span>Reindex search</span>
+        </button>
       </div>
-
-      {accepted && (
-        <AlertBanner
-          tone="success"
-          onDismiss={() => setAccepted(false)}
-          className="mt-4"
-        >
-          Search reindex queued. Updated results will appear shortly.
-        </AlertBanner>
-      )}
-
-      {errorMsg && (
-        <AlertBanner
-          tone="error"
-          onDismiss={() => setErrorMsg(null)}
-          className="mt-4"
-        >
-          {errorMsg}
-        </AlertBanner>
-      )}
     </section>
   );
 }

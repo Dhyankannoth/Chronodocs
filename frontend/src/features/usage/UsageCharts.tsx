@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import type { ActionUsageOut, DailyUsagePointOut, ProjectUsageOut } from "../../api/types";
+import { PieChart3D } from "./PieChart3D";
 
 const ACTION_COLORS: Record<ActionUsageOut["action"], string> = {
-  full_gen: "bg-gradient-to-r from-sky-400 to-blue-500",
-  section_regen: "bg-gradient-to-r from-indigo-400 to-purple-500",
-  webhook_sync: "bg-gradient-to-r from-amber-300 to-orange-400",
+  full_gen: "bg-sky-400",
+  section_regen: "bg-purple-400",
+  webhook_sync: "bg-amber-400",
 };
 
 const ACTION_SWATCH: Record<ActionUsageOut["action"], string> = {
@@ -19,14 +20,17 @@ function getGreeting(hour: number): string {
   return "Good Evening,";
 }
 
+const WELCOME_WAVE_PATH =
+  "M0 86 C32 82, 38 62, 56 64 C74 66, 76 76, 92 74 C118 71, 122 46, 146 48 C170 50, 174 52, 196 50 C220 48, 220 26, 244 28 C268 30, 274 41, 296 38 C318 35, 322 24, 344 26 C370 28, 384 52, 420 18";
+
 const WELCOME_NODES = [
-  { cx: 56, cy: 64, r: 2.2 },
-  { cx: 92, cy: 74, r: 2.5 },
-  { cx: 146, cy: 48, r: 2.8 },
-  { cx: 196, cy: 50, r: 2.5 },
-  { cx: 244, cy: 28, r: 3.2 },
-  { cx: 296, cy: 38, r: 2.4 },
-  { cx: 344, cy: 26, r: 3 },
+  { cx: 56, cy: 64, size: 3.5, peak: false },
+  { cx: 92, cy: 74, size: 4, peak: false },
+  { cx: 146, cy: 48, size: 4.5, peak: true },
+  { cx: 196, cy: 50, size: 3.5, peak: false },
+  { cx: 244, cy: 28, size: 5, peak: true },
+  { cx: 296, cy: 38, size: 3.5, peak: false },
+  { cx: 344, cy: 26, size: 5, peak: true },
 ];
 
 export function WelcomeUsageCard({
@@ -51,6 +55,15 @@ export function WelcomeUsageCard({
 
   return (
     <section className="usage-bento-card relative flex h-full min-h-[210px] min-w-0 flex-col justify-between overflow-hidden p-6">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(ellipse 68% 65% at 70% 94%, rgba(29, 78, 216, 0.2) 0%, rgba(30, 58, 138, 0.09) 46%, transparent 74%), radial-gradient(circle at 92% 14%, rgba(37, 99, 235, 0.09) 0%, transparent 42%)",
+        }}
+      />
+
       <div className="relative z-10 flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-sm text-slate-300">{greeting}</p>
@@ -62,7 +75,7 @@ export function WelcomeUsageCard({
           </p>
         </div>
 
-        <span className="shrink-0 rounded-full border border-blue-400/20 bg-blue-950/50 px-3.5 py-1.5 font-mono text-xs text-slate-200 tabular-nums">
+        <span className="shrink-0 rounded-full border border-blue-400/10 bg-[#0d1c3a]/65 px-3 py-1 font-mono text-xs text-slate-200 tabular-nums">
           {timeLabel}
         </span>
       </div>
@@ -71,17 +84,10 @@ export function WelcomeUsageCard({
         className="pointer-events-none relative -mx-6 -mb-6 mt-2 h-24 w-[calc(100%+3rem)]"
         aria-hidden="true"
       >
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              "radial-gradient(60% 80% at 55% 100%, rgba(37, 99, 235, 0.25) 0%, transparent 72%)",
-          }}
-        />
         <svg
           viewBox="0 0 420 96"
           preserveAspectRatio="none"
-          className="relative h-full w-full"
+          className="relative h-full w-full overflow-visible"
         >
           <defs>
             <linearGradient
@@ -91,10 +97,12 @@ export function WelcomeUsageCard({
               x2="100%"
               y2="0%"
             >
-              <stop offset="0%" stopColor="#1d4ed8" stopOpacity="0.2" />
-              <stop offset="30%" stopColor="#38bdf8" stopOpacity="0.95" />
-              <stop offset="72%" stopColor="#60a5fa" stopOpacity="1" />
-              <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.25" />
+              <stop offset="0%" stopColor="#1d4ed8" stopOpacity="0" />
+              <stop offset="16%" stopColor="#2563eb" stopOpacity="0.32" />
+              <stop offset="45%" stopColor="#38bdf8" stopOpacity="0.88" />
+              <stop offset="72%" stopColor="#60a5fa" stopOpacity="0.95" />
+              <stop offset="88%" stopColor="#38bdf8" stopOpacity="0.52" />
+              <stop offset="100%" stopColor="#1d4ed8" stopOpacity="0" />
             </linearGradient>
             <linearGradient
               id="welcome-wave-fill"
@@ -103,35 +111,58 @@ export function WelcomeUsageCard({
               x2="0%"
               y2="100%"
             >
-              <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="#02060f" stopOpacity="0" />
+              <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.1" />
+              <stop offset="45%" stopColor="#1d4ed8" stopOpacity="0.04" />
+              <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
             </linearGradient>
+            <filter
+              id="welcome-wave-glow"
+              x="-10%"
+              y="-60%"
+              width="120%"
+              height="220%"
+            >
+              <feGaussianBlur stdDeviation="2.5" result="blur" />
+            </filter>
           </defs>
           <path
-            d="M0 86 C32 82, 38 62, 56 64 C74 66, 76 76, 92 74 C118 71, 122 46, 146 48 C170 50, 174 52, 196 50 C220 48, 220 26, 244 28 C268 30, 274 41, 296 38 C318 35, 322 24, 344 26 C370 28, 384 52, 420 18 L420 96 L0 96 Z"
+            d={`${WELCOME_WAVE_PATH} L420 96 L0 96 Z`}
             fill="url(#welcome-wave-fill)"
           />
           <path
-            d="M0 86 C32 82, 38 62, 56 64 C74 66, 76 76, 92 74 C118 71, 122 46, 146 48 C170 50, 174 52, 196 50 C220 48, 220 26, 244 28 C268 30, 274 41, 296 38 C318 35, 322 24, 344 26 C370 28, 384 52, 420 18"
+            d={WELCOME_WAVE_PATH}
             fill="none"
             stroke="url(#welcome-wave-stroke)"
-            strokeWidth="1.75"
+            strokeWidth="3"
+            strokeOpacity="0.34"
+            vectorEffect="non-scaling-stroke"
+            filter="url(#welcome-wave-glow)"
+          />
+          <path
+            d={WELCOME_WAVE_PATH}
+            fill="none"
+            stroke="url(#welcome-wave-stroke)"
+            strokeWidth="1.25"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+
+        {WELCOME_NODES.map((node, i) => (
+          <span
+            key={i}
+            className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full ${node.peak ? "bg-sky-100" : "bg-sky-200/90"
+              }`}
             style={{
-              filter: "drop-shadow(0 0 6px rgba(56, 189, 248, 0.55))",
+              left: `${(node.cx / 420) * 100}%`,
+              top: `${(node.cy / 96) * 100}%`,
+              width: `${node.size}px`,
+              height: `${node.size}px`,
+              boxShadow: node.peak
+                ? "0 0 4px 0.5px rgba(186, 230, 253, 0.78), 0 0 10px 2px rgba(56, 189, 248, 0.44), 0 0 18px 3px rgba(37, 99, 235, 0.22)"
+                : "0 0 3px 0.5px rgba(125, 211, 252, 0.52), 0 0 8px 1.5px rgba(56, 189, 248, 0.26)",
             }}
           />
-          {WELCOME_NODES.map((node, i) => (
-            <g key={i}>
-              <circle
-                cx={node.cx}
-                cy={node.cy}
-                r={node.r + 2.5}
-                fill="rgba(56, 189, 248, 0.25)"
-              />
-              <circle cx={node.cx} cy={node.cy} r={node.r} fill="#e0f2fe" />
-            </g>
-          ))}
-        </svg>
+        ))}
       </div>
     </section>
   );
@@ -171,18 +202,18 @@ export function TokenBudgetBar({
   const reservedDash = (reservedPct / 100) * circumference;
 
   return (
-    <section className="usage-bento-card flex h-full min-w-0 flex-col justify-between p-6">
+    <section className="usage-bento-card flex h-full min-w-0 flex-col justify-between p-6 sm:p-7">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm font-medium text-white">Available balance</p>
-        <span className="usage-bento-pill rounded-full px-3 py-1 font-mono text-xs text-slate-300 tabular-nums">
+        <span className="shrink-0 font-mono text-xs text-slate-400 tabular-nums">
           {remainingPct}% left
         </span>
       </div>
 
       <div className="mt-5 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-baseline gap-2">
-            <span className="text-[40px] leading-none font-medium tracking-[-0.03em] text-white tabular-nums">
+          <p className="flex flex-wrap items-baseline gap-2.5">
+            <span className="text-[42px] leading-none font-medium tracking-[-0.035em] text-white tabular-nums sm:text-[46px]">
               {tokenBalance.toLocaleString()}
             </span>
             <span className="text-xs text-slate-400 tabular-nums">
@@ -190,7 +221,7 @@ export function TokenBudgetBar({
             </span>
           </p>
 
-          <p className="mt-2.5 max-w-md text-xs leading-5 text-slate-300 tabular-nums">
+          <p className="mt-3 max-w-md text-xs leading-5 text-slate-300 tabular-nums">
             {fullRunsLeft > 0
               ? `Enough for ${fullRunsLeft} full repo ${fullRunsLeft === 1 ? "generation" : "generations"} or up to ${regenRunsLeft} section ${regenRunsLeft === 1 ? "refresh" : "refreshes"}`
               : regenRunsLeft > 0
@@ -198,21 +229,21 @@ export function TokenBudgetBar({
                 : "Low balance — import existing Markdown from GitHub for 0 tokens"}
           </p>
 
-          <div className="mt-5 flex flex-wrap items-center gap-8 tabular-nums">
-            <div>
+          <div className="mt-6 grid grid-cols-2 gap-y-4 border-t border-white/[0.08] pt-5 tabular-nums sm:flex sm:flex-wrap sm:items-center sm:gap-0 sm:divide-x sm:divide-white/[0.08]">
+            <div className="sm:px-6 sm:first:pl-0 sm:last:pr-0">
               <p className="text-xs text-slate-400">Used</p>
               <p className="mt-1 text-lg font-medium text-white">
                 {totalSpent.toLocaleString()}
               </p>
             </div>
-            <div>
+            <div className="sm:px-6 sm:first:pl-0 sm:last:pr-0">
               <p className="text-xs text-slate-400">Granted</p>
               <p className="mt-1 text-lg font-medium text-white">
                 {totalGranted.toLocaleString()}
               </p>
             </div>
             {reservedTokens > 0 && (
-              <div>
+              <div className="sm:px-6 sm:first:pl-0 sm:last:pr-0">
                 <p className="text-xs text-amber-300/90">In progress</p>
                 <p className="mt-1 text-lg font-medium text-amber-200">
                   {reservedTokens.toLocaleString()}
@@ -229,26 +260,13 @@ export function TokenBudgetBar({
             role="img"
             aria-label={`${totalSpent.toLocaleString()} used, ${reservedTokens.toLocaleString()} in progress, ${tokenBalance.toLocaleString()} remaining out of ${totalGranted.toLocaleString()} tokens`}
           >
-            <defs>
-              <linearGradient
-                id="usage-donut-grad"
-                x1="0%"
-                y1="0%"
-                x2="100%"
-                y2="100%"
-              >
-                <stop offset="0%" stopColor="#38bdf8" />
-                <stop offset="52%" stopColor="#3b82f6" />
-                <stop offset="100%" stopColor="#a855f7" />
-              </linearGradient>
-            </defs>
             <circle
               cx="64"
               cy="64"
               r={r}
               fill="none"
               stroke="rgba(255,255,255,0.08)"
-              strokeWidth="10"
+              strokeWidth="8"
             />
             {remainingPct > 0 && (
               <circle
@@ -256,13 +274,10 @@ export function TokenBudgetBar({
                 cy="64"
                 r={r}
                 fill="none"
-                stroke="url(#usage-donut-grad)"
-                strokeWidth="10"
+                stroke="#3b82f6"
+                strokeWidth="8"
                 strokeLinecap="round"
                 strokeDasharray={`${remainDash} ${circumference}`}
-                style={{
-                  filter: "drop-shadow(0 0 8px rgba(59, 130, 246, 0.45))",
-                }}
               />
             )}
             {reservedPct > 0 && (
@@ -272,7 +287,7 @@ export function TokenBudgetBar({
                 r={r}
                 fill="none"
                 stroke="#fb923c"
-                strokeWidth="10"
+                strokeWidth="8"
                 strokeLinecap="round"
                 strokeDasharray={`${reservedDash} ${circumference}`}
                 strokeDashoffset={-remainDash}
@@ -310,7 +325,7 @@ export function RunCapacityCard({
     1,
     Math.max(0, tokenBalance / Math.max(1, fullGenCap * 2)),
   );
-  const r = 54;
+  const r = 50;
   const circumference = 2 * Math.PI * r;
   const dash = progress * circumference;
   const dateLabel = new Date().toLocaleDateString(undefined, {
@@ -328,47 +343,31 @@ export function RunCapacityCard({
         </span>
       </div>
 
-      <div className="relative my-4 flex h-[136px] w-[136px] items-center justify-center">
+      <div className="relative my-3 flex h-[124px] w-[124px] items-center justify-center">
         <svg
-          viewBox="0 0 136 136"
-          className="h-[136px] w-[136px] -rotate-90"
+          viewBox="0 0 124 124"
+          className="h-[124px] w-[124px] -rotate-90"
           role="img"
           aria-label={`${fullRunsLeft} full repository generations and ${regenRunsLeft} section refreshes available`}
         >
-          <defs>
-            <linearGradient
-              id="usage-capacity-ring"
-              x1="0%"
-              y1="0%"
-              x2="100%"
-              y2="100%"
-            >
-              <stop offset="0%" stopColor="#7dd3fc" />
-              <stop offset="50%" stopColor="#3b82f6" />
-              <stop offset="100%" stopColor="#6366f1" />
-            </linearGradient>
-          </defs>
           <circle
-            cx="68"
-            cy="68"
+            cx="62"
+            cy="62"
             r={r}
             fill="none"
             stroke="rgba(255,255,255,0.09)"
-            strokeWidth="8"
+            strokeWidth="7"
           />
           {progress > 0 && (
             <circle
-              cx="68"
-              cy="68"
+              cx="62"
+              cy="62"
               r={r}
               fill="none"
-              stroke="url(#usage-capacity-ring)"
-              strokeWidth="8"
+              stroke="#3b82f6"
+              strokeWidth="7"
               strokeLinecap="round"
               strokeDasharray={`${dash} ${circumference}`}
-              style={{
-                filter: "drop-shadow(0 0 10px rgba(59, 130, 246, 0.4))",
-              }}
             />
           )}
         </svg>
@@ -388,11 +387,11 @@ export function RunCapacityCard({
         </div>
       </div>
 
-      <span className="usage-bento-pill inline-flex items-center gap-2 rounded-full px-4 py-1.5 font-mono text-xs text-slate-200 tabular-nums">
+      <p className="text-center font-mono text-xs text-slate-400 tabular-nums">
         {reservedTokens > 0
           ? `${reservedTokens.toLocaleString()} reserved`
           : `${regenRunsLeft} section refreshes available`}
-      </span>
+      </p>
     </section>
   );
 }
@@ -406,19 +405,37 @@ export function UsageBreakdownCard({
   byProject: ProjectUsageOut[];
   totalSpent: number;
 }) {
+  const [hoveredAction, setHoveredAction] = useState<
+    ActionUsageOut["action"] | null
+  >(null);
+  const [pinnedAction, setPinnedAction] = useState<
+    ActionUsageOut["action"] | null
+  >(null);
+
+  const activeAction = hoveredAction ?? pinnedAction;
+
+  function togglePin(action: ActionUsageOut["action"]) {
+    setPinnedAction((prev) => (prev === action ? null : action));
+  }
+
   return (
-    <section className="usage-bento-card flex h-full min-w-0 flex-col p-6">
-      <h2 className="text-base font-medium text-white">Where tokens went</h2>
-      <p className="mt-1 text-xs text-slate-400">
-        Split by generation type{byProject.length > 1 ? " and project" : ""}
-      </p>
+    <section
+      className={`usage-bento-card flex h-full min-w-0 flex-col p-6 sm:p-7 ${totalSpent > 0 ? "justify-between" : ""
+        }`}
+    >
+      <div>
+        <h2 className="text-base font-medium text-white">Where tokens went</h2>
+        <p className="mt-1 text-xs text-slate-400">
+          Split by generation type{byProject.length > 1 ? " and project" : ""}
+        </p>
+      </div>
 
       {totalSpent === 0 ? (
-        <div className="mt-6 flex flex-1 items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-8 text-center text-xs text-slate-400">
+        <div className="mt-6 flex flex-1 items-center justify-center rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-8 text-center text-xs text-slate-400">
           No tokens spent yet. Your breakdown will appear after your first AI run.
         </div>
       ) : (
-        <div className="mt-6 space-y-6">
+        <div className="mt-6 flex flex-1 flex-col justify-between gap-5">
           <div>
             <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
               {byAction.map((row) => {
@@ -435,14 +452,26 @@ export function UsageBreakdownCard({
               })}
             </div>
 
-            <ul className="mt-4 space-y-2.5">
+            <ul className="mt-4 space-y-1.5">
               {byAction.map((row) => {
                 const pct =
                   totalSpent > 0 ? Math.round((row.tokens_used / totalSpent) * 100) : 0;
+                const isDimmed =
+                  activeAction !== null && activeAction !== row.action;
+                const isPinned = pinnedAction === row.action;
                 return (
                   <li
                     key={row.action}
-                    className="flex items-center justify-between gap-3 text-xs"
+                    onMouseEnter={() => setHoveredAction(row.action)}
+                    onMouseLeave={() => setHoveredAction(null)}
+                    onClick={() => {
+                      if (row.tokens_used > 0) togglePin(row.action);
+                    }}
+                    className={`flex items-center justify-between gap-3 rounded-md px-1.5 py-1 text-xs transition-[opacity,background-color] duration-[150ms] ${
+                      row.tokens_used > 0 ? "cursor-pointer hover:bg-white/[0.04]" : ""
+                    } ${isPinned ? "bg-white/[0.06]" : ""} ${
+                      isDimmed ? "opacity-45" : "opacity-100"
+                    }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5 text-slate-200">
                       <span
@@ -459,6 +488,17 @@ export function UsageBreakdownCard({
                 );
               })}
             </ul>
+          </div>
+
+          <div className="flex flex-1 items-center justify-center py-1">
+            <PieChart3D
+              byAction={byAction}
+              totalSpent={totalSpent}
+              activeAction={activeAction}
+              pinnedAction={pinnedAction}
+              onHoverAction={setHoveredAction}
+              onTogglePin={togglePin}
+            />
           </div>
 
           {byProject.length > 0 && (
@@ -489,7 +529,7 @@ export function UsageBreakdownCard({
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-500"
+                          className="h-full rounded-full bg-sky-400"
                           style={{ width: `${Math.max(pct, 2)}%` }}
                         />
                       </div>
@@ -542,27 +582,28 @@ export function DailyUsageChart({
   onWindowChange: (days: 14 | 30) => void;
 }) {
   const rawMax = data.reduce((acc, pt) => Math.max(acc, pt.tokens_used), 0);
+  const windowTotal = data.reduce((acc, pt) => acc + pt.tokens_used, 0);
   const peakIndex =
     rawMax > 0 ? data.findIndex((pt) => pt.tokens_used === rawMax) : -1;
   const topTick = niceCeiling(rawMax);
   const midTick = Math.round(topTick / 2);
 
-  const width = 600;
-  const height = 220;
-  const padLeft = 44;
-  const padRight = 14;
-  const padTop = 30;
+  const width = 960;
+  const height = 230;
+  const padLeft = 46;
+  const padRight = 16;
+  const padTop = 32;
   const padBottom = 28;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
   const barStep = data.length > 0 ? plotW / data.length : plotW;
-  const barW = Math.min(18, Math.max(5, barStep * 0.46));
+  const barW = Math.min(18, Math.max(6, barStep * 0.36));
 
-  const labelStep = data.length > 16 ? 7 : 4;
+  const labelStep = data.length > 16 ? 5 : 2;
 
   return (
-    <section className="usage-bento-card flex h-full min-w-0 flex-col justify-between p-6">
-      <div className="flex items-start justify-between gap-4">
+    <section className="usage-bento-card flex h-full min-w-0 flex-col justify-between p-6 sm:p-7">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-base font-medium text-white">Usage over time</h2>
           <p className="mt-1 text-xs text-slate-400">
@@ -570,48 +611,40 @@ export function DailyUsageChart({
           </p>
         </div>
 
-        <div
-          className="inline-flex shrink-0 items-center rounded-full border border-white/10 bg-white/[0.05] p-0.5"
-          role="group"
-          aria-label="Chart date range"
-        >
-          {([14, 30] as const).map((days) => (
-            <button
-              key={days}
-              type="button"
-              onClick={() => onWindowChange(days)}
-              aria-pressed={windowDays === days}
-              className={`rounded-full px-3 py-1 font-mono text-xs tabular-nums transition-colors duration-[150ms] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan ${windowDays === days
-                ? "border border-blue-400/30 bg-blue-500/30 font-medium text-white"
-                : "border border-transparent text-slate-400 hover:text-slate-200"
-                }`}
-            >
-              {days}d
-            </button>
-          ))}
+        <div className="flex items-center gap-4">
+          <span className="hidden font-mono text-xs text-slate-400 tabular-nums sm:inline">
+            {windowTotal.toLocaleString()} tokens in {windowDays}d
+          </span>
+          <div
+            className="inline-flex shrink-0 items-center rounded-xl border border-white/10 bg-white/[0.05] p-1"
+            role="group"
+            aria-label="Chart date range"
+          >
+            {([14, 30] as const).map((days) => (
+              <button
+                key={days}
+                type="button"
+                onClick={() => onWindowChange(days)}
+                aria-pressed={windowDays === days}
+                className={`rounded-lg px-3 py-1 font-mono text-xs tabular-nums transition-colors duration-[150ms] focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus-cyan ${windowDays === days
+                  ? "border border-blue-400/30 bg-blue-500/30 font-medium text-white"
+                  : "border border-transparent text-slate-400 hover:text-slate-200"
+                  }`}
+              >
+                {days}d
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       <div className="mt-5 w-full overflow-x-auto">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="h-56 w-full min-w-[300px]"
+          className="h-56 w-full min-w-[280px]"
           role="img"
           aria-label={`Daily token usage over the last ${windowDays} days`}
         >
-          <defs>
-            <linearGradient id="usage-bar-grad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#7dd3fc" />
-              <stop offset="45%" stopColor="#3b82f6" />
-              <stop offset="100%" stopColor="#1d4ed8" />
-            </linearGradient>
-            <linearGradient id="usage-bar-peak" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#bae6fd" />
-              <stop offset="42%" stopColor="#38bdf8" />
-              <stop offset="100%" stopColor="#2563eb" />
-            </linearGradient>
-          </defs>
-
           {[0, midTick, topTick].map((tick) => {
             const y = padTop + plotH - (tick / topTick) * plotH;
             return (
@@ -678,12 +711,7 @@ export function DailyUsageChart({
                     width={barW}
                     height={barH}
                     rx={barW / 2}
-                    fill={isPeak ? "url(#usage-bar-peak)" : "url(#usage-bar-grad)"}
-                    style={{
-                      filter: isPeak
-                        ? "drop-shadow(0 0 8px rgba(56, 189, 248, 0.55))"
-                        : "drop-shadow(0 0 6px rgba(59, 130, 246, 0.35))",
-                    }}
+                    fill={isPeak ? "#38bdf8" : "#3b82f6"}
                   >
                     <title>
                       {formatShortDay(pt.date)}: {pt.tokens_used.toLocaleString()} tokens
@@ -697,7 +725,7 @@ export function DailyUsageChart({
                       y={badgeY}
                       width={badgeW}
                       height="20"
-                      rx="10"
+                      rx="6"
                       fill="rgba(15, 23, 42, 0.92)"
                       stroke="rgba(255, 255, 255, 0.14)"
                       strokeWidth="1"
