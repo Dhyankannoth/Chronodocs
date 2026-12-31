@@ -21,6 +21,12 @@ from app.generation.github import (
     GitHubNotLinkedError,
     GitHubOwnershipError,
     GitHubRateLimitError,
+    is_trackable_code_path,
+)
+from app.projects.config import (
+    detect_category_overlaps,
+    extract_markdown_headings,
+    is_default_selected_code_path,
 )
 from app.projects.dependencies import ProjectAccess, require_project_role
 from app.projects.schemas import (
@@ -31,6 +37,7 @@ from app.projects.schemas import (
     ProjectListItem,
     ProjectOut,
     ProjectUpdate,
+    RepoCodeFileOut,
     RepoDocFileOut,
     RepoInspectOut,
     RepoInspectRequest,
@@ -91,6 +98,10 @@ def _raise_for_github_error(exc: GitHubError) -> None:
     raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
 
 
+MAX_INSPECT_HEADING_FILES = 10
+MAX_INSPECT_HEADING_BLOB_BYTES = 64 * 1024
+
+
 @router.post("/inspect-repo", response_model=RepoInspectOut)
 async def post_inspect_repo(
     payload: RepoInspectRequest,
@@ -110,24 +121,83 @@ async def post_inspect_repo(
         )
         target_branch = payload.default_branch or verified.default_branch
         gh_client = github_client_factory(verified.access_token)
-        tree = await gh_client.fetch_repo_doc_tree(
-            verified.repo_ref.owner,
-            verified.repo_ref.repo,
-            target_branch,
-        )
+        if hasattr(gh_client, "fetch_repo_inspection_trees"):
+            inspected = await gh_client.fetch_repo_inspection_trees(
+                verified.repo_ref.owner,
+                verified.repo_ref.repo,
+                target_branch,
+            )
+            commit_sha = inspected.commit_sha
+            doc_entries = inspected.doc_entries
+            code_entries = inspected.code_entries
+            truncated = inspected.truncated
+        else:
+            doc_tree = await gh_client.fetch_repo_doc_tree(
+                verified.repo_ref.owner,
+                verified.repo_ref.repo,
+                target_branch,
+            )
+            pinned_tree = await gh_client.fetch_pinned_tree(
+                verified.repo_ref.owner,
+                verified.repo_ref.repo,
+                target_branch,
+            )
+            commit_sha = doc_tree.commit_sha
+            doc_entries = doc_tree.entries
+            code_entries = sorted(
+                [e for e in pinned_tree.entries if is_trackable_code_path(e.path, size=e.size)],
+                key=lambda e: e.path,
+            )
+            truncated = doc_tree.truncated or pinned_tree.truncated
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except GitHubError as exc:
         _raise_for_github_error(exc)
 
-    doc_files = [RepoDocFileOut(path=entry.path, size=entry.size) for entry in tree.entries]
+    doc_files: list[RepoDocFileOut] = []
+    overlap_inputs: list[tuple[str, list[str]]] = []
+    peeked_count = 0
+    for entry in doc_entries:
+        headings: list[str] = []
+        if (
+            peeked_count < MAX_INSPECT_HEADING_FILES
+            and entry.size <= MAX_INSPECT_HEADING_BLOB_BYTES
+        ):
+            peeked_count += 1
+            try:
+                raw_md = await gh_client.fetch_blob_text(
+                    verified.repo_ref.owner,
+                    verified.repo_ref.repo,
+                    entry.sha,
+                    max_bytes=MAX_INSPECT_HEADING_BLOB_BYTES,
+                )
+                headings = extract_markdown_headings(raw_md)
+            except (GitHubError, KeyError):
+                headings = []
+        doc_files.append(RepoDocFileOut(path=entry.path, size=entry.size, headings=headings))
+        overlap_inputs.append((entry.path, headings))
+
+    code_tree = [
+        RepoCodeFileOut(
+            path=entry.path,
+            size=entry.size,
+            default_selected=is_default_selected_code_path(entry.path),
+        )
+        for entry in sorted(code_entries, key=lambda e: e.path)
+    ]
+    category_overlaps = detect_category_overlaps(overlap_inputs)
+
     return RepoInspectOut(
         repo_url=payload.github_repo_url,
         default_branch=target_branch,
-        commit_sha=tree.commit_sha,
+        commit_sha=commit_sha,
         has_existing_docs=len(doc_files) > 0,
         doc_files=doc_files,
         total_doc_files=len(doc_files),
+        code_tree=code_tree,
+        total_code_files=len(code_tree),
+        truncated=truncated,
+        category_overlaps=category_overlaps,
     )
 
 

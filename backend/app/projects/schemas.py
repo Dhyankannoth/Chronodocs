@@ -137,6 +137,13 @@ class RepoInspectRequest(BaseModel):
 class RepoDocFileOut(BaseModel):
     path: str
     size: int
+    headings: list[str] = Field(default_factory=list)
+
+
+class RepoCodeFileOut(BaseModel):
+    path: str
+    size: int
+    default_selected: bool = True
 
 
 class RepoInspectOut(BaseModel):
@@ -146,3 +153,7 @@ class RepoInspectOut(BaseModel):
     has_existing_docs: bool
     doc_files: list[RepoDocFileOut]
     total_doc_files: int
+    code_tree: list[RepoCodeFileOut] = Field(default_factory=list)
+    total_code_files: int = 0
+    truncated: bool = False
+    category_overlaps: dict[str, list[str]] = Field(default_factory=dict)

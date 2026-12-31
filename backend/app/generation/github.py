@@ -193,6 +193,14 @@ class PinnedTree:
 
 
 @dataclass(slots=True)
+class RepoInspectionTrees:
+    commit_sha: str
+    code_entries: list[TreeEntry]
+    doc_entries: list[TreeEntry]
+    truncated: bool = False
+
+
+@dataclass(slots=True)
 class DiffFile:
     path: str
     status: str = "modified"
@@ -287,6 +295,20 @@ def should_include_repo_path(
     if filename in _IGNORED_FILENAMES:
         return False
     if filename.endswith(_IGNORED_SUFFIXES):
+        return False
+    return True
+
+
+def is_trackable_code_path(
+    path: str,
+    *,
+    size: int | None = None,
+    max_blob_bytes: int = MAX_BLOB_BYTES,
+) -> bool:
+    if not should_include_repo_path(path, size=size, max_blob_bytes=max_blob_bytes):
+        return False
+    lower = path.replace("\\", "/").lstrip("/").lower()
+    if lower.endswith((".md", ".markdown")):
         return False
     return True
 
@@ -534,6 +556,36 @@ class GitHubRepoClient:
         return PinnedTree(
             commit_sha=commit_sha,
             entries=prioritize_repo_doc_entries(entries),
+            truncated=truncated,
+        )
+
+    async def fetch_repo_inspection_trees(
+        self,
+        owner: str,
+        repo: str,
+        branch: str,
+    ) -> RepoInspectionTrees:
+        commit_sha, raw_tree, truncated = await self._fetch_raw_tree(owner, repo, branch)
+
+        code_entries: list[TreeEntry] = []
+        doc_entries: list[TreeEntry] = []
+        for item in raw_tree:
+            if not isinstance(item, dict) or item.get("type") != "blob":
+                continue
+            path = item.get("path")
+            sha = item.get("sha")
+            size = int(item.get("size") or 0)
+            if not isinstance(path, str) or not isinstance(sha, str):
+                continue
+            if is_trackable_code_path(path, size=size):
+                code_entries.append(TreeEntry(path=path, sha=sha, size=size))
+            if is_repo_doc_markdown_path(path, size=size):
+                doc_entries.append(TreeEntry(path=path, sha=sha, size=size))
+
+        return RepoInspectionTrees(
+            commit_sha=commit_sha,
+            code_entries=sorted(code_entries, key=lambda e: e.path),
+            doc_entries=prioritize_repo_doc_entries(doc_entries),
             truncated=truncated,
         )
 
