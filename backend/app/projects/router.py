@@ -1,16 +1,22 @@
 import uuid
 from collections.abc import Callable
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.auth.dependencies import get_current_user
 from app.auth.security import TokenCipher
-from app.db.models import Document, Project, User
+from app.config import settings
+from app.db.models import Document, GenerationJob, Project, User
 from app.db.session import get_db
+from app.documents.markdown import MAX_IMPORT_FILE_BYTES
+from app.documents.router import import_repo_markdown_files
 from app.generation.dependencies import (
+    get_generation_session_factory,
     get_github_client_factory,
+    get_llm_provider,
     get_repo_ownership_verifier,
     get_token_cipher,
 )
@@ -21,12 +27,22 @@ from app.generation.github import (
     GitHubNotLinkedError,
     GitHubOwnershipError,
     GitHubRateLimitError,
+    GitHubUpstreamError,
+    get_project_owner_id,
     is_trackable_code_path,
 )
+from app.generation.llm import LLMProvider
+from app.generation.pipeline import (
+    run_full_generation_job,
+    run_post_generation_reindex,
+)
+from app.generation.styles import analyze_docs_style, extract_style_profile
 from app.projects.config import (
+    ProjectDocConfig,
     detect_category_overlaps,
     extract_markdown_headings,
     is_default_selected_code_path,
+    parse_project_doc_config,
 )
 from app.projects.dependencies import ProjectAccess, require_project_role
 from app.projects.schemas import (
@@ -34,8 +50,11 @@ from app.projects.schemas import (
     CollaboratorRoleUpdate,
     OwnershipTransferRequest,
     ProjectCreate,
+    ProjectDocConfigUpdate,
     ProjectListItem,
     ProjectOut,
+    ProjectSetupOut,
+    ProjectSetupRequest,
     ProjectUpdate,
     RepoCodeFileOut,
     RepoDocFileOut,
@@ -60,6 +79,10 @@ from app.projects.service import (
     update_collaborator_role,
     update_project,
 )
+from app.rag.dependencies import get_embedding_provider
+from app.rag.embeddings import EmbeddingProvider
+from app.rag.indexing import reindex_sections_batch
+from app.usage.service import InsufficientTokensError, reserve_tokens_for_job
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -75,6 +98,7 @@ def _to_project_out(access_or_project, role: str, collaborator_count: int) -> Pr
         created_at=access_or_project.created_at,
         role=role,
         collaborator_count=collaborator_count,
+        doc_config=parse_project_doc_config(getattr(access_or_project, "doc_config", None)),
     )
 
 
@@ -244,6 +268,260 @@ async def get_project(
         role=access.role,
         collaborator_count=access.collaborator_count,
     )
+
+
+@router.post("/{project_id}/setup", response_model=ProjectSetupOut)
+async def post_project_setup(
+    payload: ProjectSetupRequest,
+    response: Response,
+    background_tasks: BackgroundTasks,
+    access: ProjectAccess = Depends(require_project_role("editor")),
+    db: AsyncSession = Depends(get_db),
+    cipher: TokenCipher = Depends(get_token_cipher),
+    github_client_factory: Callable[[str], GitHubClientProtocol] = Depends(get_github_client_factory),
+    verifier=Depends(get_repo_ownership_verifier),
+    llm_provider: LLMProvider = Depends(get_llm_provider),
+    embedding_provider: EmbeddingProvider = Depends(get_embedding_provider),
+    session_factory: async_sessionmaker[AsyncSession] = Depends(get_generation_session_factory),
+) -> ProjectSetupOut:
+    project = access.project
+    if not project.github_repo_url:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Project does not have a GitHub repository URL attached",
+        )
+
+    try:
+        owner_id = await get_project_owner_id(db, project.id)
+        verified = await verifier(
+            db,
+            owner_user_id=owner_id,
+            repo_url=project.github_repo_url,
+            cipher=cipher,
+            github_client_factory=github_client_factory,
+        )
+        branch = project.default_branch or verified.default_branch
+        gh_client = github_client_factory(verified.access_token)
+        doc_tree = await gh_client.fetch_repo_doc_tree(
+            verified.repo_ref.owner,
+            verified.repo_ref.repo,
+            branch,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except GitHubError as exc:
+        _raise_for_github_error(exc)
+
+    fetched_raw_docs: list[tuple[str, bytes]] = []
+    fetched_text_docs: list[tuple[str, str]] = []
+    for entry in doc_tree.entries:
+        try:
+            text_content = await gh_client.fetch_blob_text(
+                verified.repo_ref.owner,
+                verified.repo_ref.repo,
+                entry.sha,
+                max_bytes=MAX_IMPORT_FILE_BYTES,
+            )
+            fetched_raw_docs.append((entry.path, text_content.encode("utf-8")))
+            fetched_text_docs.append((entry.path, text_content))
+        except GitHubUpstreamError:
+            continue
+
+    style_profile = ""
+    expected_style_metrics = None
+    if fetched_text_docs:
+        style_profile = extract_style_profile(
+            fetched_text_docs,
+            custom_notes=payload.custom_style_notes,
+        )
+        expected_style_metrics = analyze_docs_style(fetched_text_docs)
+
+    effective_style_mode = payload.style_mode
+    if effective_style_mode == "match_existing" and not style_profile:
+        effective_style_mode = "standard"
+
+    compiled_config = ProjectDocConfig(
+        setup_completed=True,
+        tracked_paths=payload.tracked_paths,
+        excluded_paths=payload.excluded_paths,
+        doc_categories=payload.doc_categories,
+        custom_instructions=payload.custom_instructions,
+        style_mode=effective_style_mode,
+        style_standard=payload.style_standard,
+        custom_style_notes=payload.custom_style_notes,
+        style_profile=style_profile,
+        existing_doc_paths=[p for p, _ in fetched_raw_docs],
+    )
+
+    should_generate = bool(
+        payload.generate_docs
+        and (
+            bool(payload.doc_categories)
+            or bool(payload.custom_instructions.strip())
+            or len(fetched_raw_docs) == 0
+        )
+    )
+
+    imported_bundles = []
+    job_id: uuid.UUID | None = None
+    reserved_tokens = 0
+    cap = settings.full_gen_max_token_cap
+
+    try:
+        await db.execute(
+            select(Project.id).where(Project.id == project.id).with_for_update()
+        )
+        existing_doc_count = int(
+            (
+                await db.execute(
+                    select(func.count())
+                    .select_from(Document)
+                    .where(Document.project_id == project.id)
+                )
+            ).scalar_one()
+        )
+        if existing_doc_count == 0 and fetched_raw_docs:
+            imported_bundles = await import_repo_markdown_files(
+                db,
+                project=project,
+                author_id=access.user.id,
+                fetched_files=fetched_raw_docs,
+                commit_sha=doc_tree.commit_sha,
+            )
+
+        project.doc_config = compiled_config.model_dump(mode="json")
+
+        if should_generate:
+            active_job = (
+                await db.execute(
+                    select(GenerationJob.id).where(
+                        GenerationJob.project_id == project.id,
+                        GenerationJob.job_type == "full_gen",
+                        GenerationJob.status.in_(("queued", "running")),
+                    )
+                )
+            ).scalar_one_or_none()
+            if active_job is not None:
+                await db.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="A documentation generation job is already queued or running for this project.",
+                )
+            await reserve_tokens_for_job(
+                db,
+                user_id=access.user.id,
+                project_id=project.id,
+                project_name=project.name,
+                amount=cap,
+                action="full_gen",
+                model_name=llm_provider.model_name,
+            )
+            job = GenerationJob(
+                project_id=project.id,
+                triggered_by=access.user.id,
+                job_type="full_gen",
+                status="queued",
+                progress_pct=0,
+                reserved_tokens=cap,
+            )
+            db.add(job)
+            await db.flush()
+            job_id = job.id
+            reserved_tokens = cap
+
+        await db.commit()
+    except InsufficientTokensError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail=str(exc),
+        ) from exc
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A documentation generation job is already queued or running for this project.",
+        ) from exc
+
+    if should_generate and job_id is not None:
+        gh_bg_client = github_client_factory(verified.access_token)
+        background_tasks.add_task(
+            run_full_generation_job,
+            session_factory,
+            job_id=job_id,
+            project_id=project.id,
+            actor_id=access.user.id,
+            repo_url=project.github_repo_url,
+            branch=branch,
+            expected_owner_id=verified.github_user_id,
+            github_client=gh_bg_client,
+            llm_provider=llm_provider,
+            embedding_provider=embedding_provider,
+            max_token_cap=cap,
+            max_chars_per_doc=settings.llm_max_chars_per_doc,
+            inter_doc_delay_seconds=settings.llm_doc_pacing_seconds,
+            pacing_threshold=settings.llm_doc_pacing_threshold,
+            run_reindex=False,
+            doc_config=compiled_config,
+            expected_style_metrics=expected_style_metrics,
+            additive=True,
+        )
+        background_tasks.add_task(
+            run_post_generation_reindex,
+            session_factory,
+            job_id=job_id,
+            project_id=project.id,
+            embedding_provider=embedding_provider,
+        )
+        response.status_code = status.HTTP_202_ACCEPTED
+        response.headers["Location"] = f"/projects/{project.id}/jobs/{job_id}"
+        return ProjectSetupOut(
+            status="queued",
+            imported_count=len(imported_bundles),
+            job_id=job_id,
+            reserved_tokens=reserved_tokens,
+            doc_config=compiled_config,
+        )
+
+    targets = [
+        (sec.id, project.id, sec.version)
+        for doc_out in imported_bundles
+        for sec in doc_out.sections
+    ]
+    if targets:
+        background_tasks.add_task(
+            reindex_sections_batch,
+            session_factory,
+            targets=targets,
+            provider=embedding_provider,
+        )
+
+    response.status_code = status.HTTP_200_OK
+    return ProjectSetupOut(
+        status="completed",
+        imported_count=len(imported_bundles),
+        job_id=None,
+        reserved_tokens=0,
+        doc_config=compiled_config,
+    )
+
+
+@router.patch("/{project_id}/doc-config", response_model=ProjectDocConfig)
+async def patch_project_doc_config(
+    payload: ProjectDocConfigUpdate,
+    access: ProjectAccess = Depends(require_project_role("editor")),
+    db: AsyncSession = Depends(get_db),
+) -> ProjectDocConfig:
+    current = parse_project_doc_config(access.project.doc_config)
+    merged = current.model_dump()
+    for field_name in payload.model_fields_set:
+        value = getattr(payload, field_name)
+        if value is not None:
+            merged[field_name] = value
+    updated = ProjectDocConfig.model_validate(merged)
+    access.project.doc_config = updated.model_dump(mode="json")
+    await db.commit()
+    return updated
 
 
 @router.patch("/{project_id}", response_model=ProjectOut)

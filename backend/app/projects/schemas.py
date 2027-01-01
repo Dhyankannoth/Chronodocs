@@ -5,6 +5,18 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.projects.config import (
+    MAX_CUSTOM_INSTRUCTIONS_CHARS,
+    MAX_CUSTOM_STYLE_NOTES_CHARS,
+    MAX_EXCLUDED_PATHS,
+    MAX_TRACKED_PATHS,
+    DocCategory,
+    ProjectDocConfig,
+    StyleMode,
+    StyleStandard,
+    _normalize_path_list,
+)
+
 ProjectRole = Literal["owner", "editor", "viewer"]
 EditableCollaboratorRole = Literal["editor", "viewer"]
 
@@ -93,6 +105,7 @@ class ProjectOut(BaseModel):
     created_at: datetime
     role: ProjectRole
     collaborator_count: int
+    doc_config: ProjectDocConfig = Field(default_factory=ProjectDocConfig)
 
 
 class CollaboratorOut(BaseModel):
@@ -157,3 +170,66 @@ class RepoInspectOut(BaseModel):
     total_code_files: int = 0
     truncated: bool = False
     category_overlaps: dict[str, list[str]] = Field(default_factory=dict)
+
+
+class ProjectSetupRequest(BaseModel):
+    tracked_paths: list[str] = Field(default_factory=list)
+    excluded_paths: list[str] = Field(default_factory=list)
+    doc_categories: list[DocCategory] = Field(default_factory=list)
+    custom_instructions: str = Field(default="", max_length=MAX_CUSTOM_INSTRUCTIONS_CHARS)
+    style_mode: StyleMode = "standard"
+    style_standard: StyleStandard = "google_dev_docs"
+    custom_style_notes: str = Field(default="", max_length=MAX_CUSTOM_STYLE_NOTES_CHARS)
+    generate_docs: bool = True
+
+    @field_validator("tracked_paths")
+    @classmethod
+    def _check_tracked_paths(cls, values: list[str]) -> list[str]:
+        return _normalize_path_list(values, max_items=MAX_TRACKED_PATHS, field_name="tracked_paths")
+
+    @field_validator("excluded_paths")
+    @classmethod
+    def _check_excluded_paths(cls, values: list[str]) -> list[str]:
+        return _normalize_path_list(values, max_items=MAX_EXCLUDED_PATHS, field_name="excluded_paths")
+
+    @field_validator("custom_instructions", "custom_style_notes")
+    @classmethod
+    def _strip_text(cls, value: str) -> str:
+        return value.strip()
+
+
+class ProjectSetupOut(BaseModel):
+    status: Literal["completed", "queued"]
+    imported_count: int
+    job_id: uuid.UUID | None = None
+    reserved_tokens: int = 0
+    doc_config: ProjectDocConfig
+
+
+class ProjectDocConfigUpdate(BaseModel):
+    tracked_paths: list[str] | None = None
+    excluded_paths: list[str] | None = None
+    doc_categories: list[DocCategory] | None = None
+    custom_instructions: str | None = Field(default=None, max_length=MAX_CUSTOM_INSTRUCTIONS_CHARS)
+    style_mode: StyleMode | None = None
+    style_standard: StyleStandard | None = None
+    custom_style_notes: str | None = Field(default=None, max_length=MAX_CUSTOM_STYLE_NOTES_CHARS)
+
+    @field_validator("tracked_paths")
+    @classmethod
+    def _check_opt_tracked(cls, values: list[str] | None) -> list[str] | None:
+        if values is None:
+            return None
+        return _normalize_path_list(values, max_items=MAX_TRACKED_PATHS, field_name="tracked_paths")
+
+    @field_validator("excluded_paths")
+    @classmethod
+    def _check_opt_excluded(cls, values: list[str] | None) -> list[str] | None:
+        if values is None:
+            return None
+        return _normalize_path_list(values, max_items=MAX_EXCLUDED_PATHS, field_name="excluded_paths")
+
+    @field_validator("custom_instructions", "custom_style_notes")
+    @classmethod
+    def _strip_opt_text(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None

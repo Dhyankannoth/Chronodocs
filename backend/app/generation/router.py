@@ -36,6 +36,7 @@ from app.generation.pipeline import (
     run_post_generation_reindex,
 )
 from app.generation.schemas import GenerationAcceptedOut, GenerationJobOut
+from app.projects.config import parse_project_doc_config
 from app.projects.dependencies import ProjectAccess, require_project_role
 from app.rag.dependencies import get_embedding_provider
 from app.rag.embeddings import EmbeddingProvider
@@ -69,6 +70,7 @@ def _raise_for_github_error(exc: GitHubError) -> None:
 async def post_generate_docs(
     response: Response,
     background_tasks: BackgroundTasks,
+    additive: bool = False,
     access: ProjectAccess = Depends(require_project_role("editor")),
     db: AsyncSession = Depends(get_db),
     cipher: TokenCipher = Depends(get_token_cipher),
@@ -94,7 +96,7 @@ async def post_generate_docs(
             )
         ).scalar_one()
     )
-    if existing_docs > 0:
+    if existing_docs > 0 and not additive:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Project already has documents. Use section regeneration or webhooks to update existing docs.",
@@ -129,7 +131,7 @@ async def post_generate_docs(
                 )
             ).scalar_one()
         )
-        if doc_count_locked > 0:
+        if doc_count_locked > 0 and not additive:
             await db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -204,6 +206,8 @@ async def post_generate_docs(
         inter_doc_delay_seconds=settings.llm_doc_pacing_seconds,
         pacing_threshold=settings.llm_doc_pacing_threshold,
         run_reindex=False,
+        doc_config=parse_project_doc_config(project.doc_config) if project.doc_config else None,
+        additive=additive,
     )
     background_tasks.add_task(
         run_post_generation_reindex,

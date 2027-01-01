@@ -268,6 +268,37 @@ def _repo_path_to_title_and_slug(repo_path: str, used_slugs: set[str]) -> tuple[
     return title, slug
 
 
+async def import_repo_markdown_files(
+    db: AsyncSession,
+    *,
+    project: Project,
+    author_id: uuid.UUID,
+    fetched_files: list[tuple[str, bytes]],
+    commit_sha: str,
+    existing_slugs: set[str] | None = None,
+) -> list[DocumentWithSectionsOut]:
+    imported: list[DocumentWithSectionsOut] = []
+    used_slugs: set[str] = set(existing_slugs or ())
+    for repo_path, raw_bytes in fetched_files:
+        title, slug = _repo_path_to_title_and_slug(repo_path, used_slugs)
+        basename = repo_path.replace("\\", "/").split("/")[-1]
+        bundle = await import_markdown_document(
+            db,
+            project_id=project.id,
+            author_id=author_id,
+            filename=basename,
+            raw_bytes=raw_bytes,
+            max_bytes=MAX_IMPORT_FILE_BYTES,
+            slug_override=slug,
+            title_override=title,
+            commit_sha=commit_sha,
+        )
+        imported.append(_to_doc_with_sections_out(bundle))
+
+    project.last_synced_commit_sha = commit_sha
+    return imported
+
+
 @router.post(
     "/documents/import-from-github",
     response_model=list[DocumentWithSectionsOut],
@@ -337,7 +368,6 @@ async def post_import_documents_from_github(
         )
 
     imported: list[DocumentWithSectionsOut] = []
-    used_slugs: set[str] = set()
     try:
         await db.execute(
             select(Project.id).where(Project.id == project.id).with_for_update()
@@ -358,23 +388,13 @@ async def post_import_documents_from_github(
                 detail="Project already has documents.",
             )
 
-        for repo_path, raw_bytes in fetched_files:
-            title, slug = _repo_path_to_title_and_slug(repo_path, used_slugs)
-            basename = repo_path.replace("\\", "/").split("/")[-1]
-            bundle = await import_markdown_document(
-                db,
-                project_id=project.id,
-                author_id=access.user.id,
-                filename=basename,
-                raw_bytes=raw_bytes,
-                max_bytes=MAX_IMPORT_FILE_BYTES,
-                slug_override=slug,
-                title_override=title,
-                commit_sha=tree.commit_sha,
-            )
-            imported.append(_to_doc_with_sections_out(bundle))
-
-        project.last_synced_commit_sha = tree.commit_sha
+        imported = await import_repo_markdown_files(
+            db,
+            project=project,
+            author_id=access.user.id,
+            fetched_files=fetched_files,
+            commit_sha=tree.commit_sha,
+        )
         await db.commit()
     except InvalidUploadError as exc:
         await db.rollback()

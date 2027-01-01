@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.generation.github import DiffFile, should_include_repo_path
+from app.projects.config import ProjectDocConfig, matches_tracked_paths
 from app.rag.embeddings import EmbeddingProvider
 from app.rag.retrieval import SearchHit, search_sections
 
@@ -103,8 +104,13 @@ def build_diff_query(
     files: Sequence[DiffFile],
     commit_messages: Sequence[str] = (),
     max_diff_chars: int = MAX_DIFF_CHARS,
+    doc_config: ProjectDocConfig | None = None,
 ) -> DiffQueryResult:
-    relevant_files = [f for f in files if is_doc_impacting_path(f.path)]
+    relevant_files = [
+        f
+        for f in files
+        if is_doc_impacting_path(f.path) and matches_tracked_paths(f.path, doc_config)
+    ]
     if not relevant_files:
         return DiffQueryResult(query_text="", changed_paths=[], diff_context="")
 

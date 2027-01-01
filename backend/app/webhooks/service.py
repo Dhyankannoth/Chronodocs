@@ -1,3 +1,4 @@
+import inspect
 import logging
 import uuid
 from collections.abc import Callable, Sequence
@@ -22,6 +23,8 @@ from app.generation.github import (
     parse_github_repo_url,
 )
 from app.generation.llm import LLMError, LLMProvider, LLMUsage
+from app.generation.styles import compile_style_guidance
+from app.projects.config import parse_project_doc_config
 from app.rag.diff_query import build_diff_query, find_affected_auto_sections
 from app.rag.embeddings import EmbeddingProvider
 from app.usage.service import (
@@ -138,6 +141,9 @@ async def run_webhook_sync_job(
             project_name = proj.name
             repo_url = proj.github_repo_url
             last_synced_sha = proj.last_synced_commit_sha
+            raw_doc_config = proj.doc_config
+            doc_config = parse_project_doc_config(raw_doc_config)
+            style_guidance = compile_style_guidance(doc_config) if raw_doc_config else ""
 
             owner_id = await get_project_owner_id(db, project_id)
             oauth = (
@@ -180,6 +186,7 @@ async def run_webhook_sync_job(
         diff_query = build_diff_query(
             files=diff_result.files,
             commit_messages=commit_messages,
+            doc_config=doc_config,
         )
         if not diff_query.query_text:
             final_event_status = "skipped"
@@ -261,14 +268,23 @@ async def run_webhook_sync_job(
                 break
 
             max_out = max(256, min(2048, remaining))
-            gen_result = await llm_provider.regenerate_section_markdown(
-                document_title=hit.document_title,
-                section_heading=hit.section_heading,
-                current_content=hit.content,
-                sibling_sections=siblings_by_section.get(hit.section_id, []),
-                files=diff_files_payload,
-                max_output_tokens=max_out,
-            )
+            regen_kwargs: dict[str, object] = {
+                "document_title": hit.document_title,
+                "section_heading": hit.section_heading,
+                "current_content": hit.content,
+                "sibling_sections": siblings_by_section.get(hit.section_id, []),
+                "files": diff_files_payload,
+                "max_output_tokens": max_out,
+            }
+            try:
+                regen_params = inspect.signature(llm_provider.regenerate_section_markdown).parameters
+            except (TypeError, ValueError):
+                regen_params = {}
+            if "style_guidance" in regen_params or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in regen_params.values()
+            ):
+                regen_kwargs["style_guidance"] = style_guidance
+            gen_result = await llm_provider.regenerate_section_markdown(**regen_kwargs)
             usage = usage + gen_result.usage
             if gen_result.usage.total_tokens > 0:
                 usage_items.append(
